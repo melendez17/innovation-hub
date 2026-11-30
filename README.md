@@ -29,6 +29,36 @@ equipos interdisciplinarios dentro de la comunidad universitaria.
 Abrir `avance1/index.html` en el navegador. No requiere instalación.
 Se recomienda utilizar ventana de incognito para evitar problemas con el Local Storage.
  
+## Servidor de la entrega final
+
+La API de `servidor-net/` usa ASP.NET Core, EF Core 10.0.14 y SQL Server. El cliente React consume las mismas rutas que en el Avance 2 mediante `VITE_API_URL`.
+
+1. Instala el SDK .NET 10 y usa una instancia de SQL Server (SQL Server Express o un contenedor SQL Server 2022). Para desarrollo local con Docker, el siguiente ejemplo crea una instancia con volumen persistente. Define primero `MSSQL_SA_PASSWORD` en tu terminal con una contraseña fuerte y exclusiva del entorno local.
+
+   ```bash
+   docker run --detach --name innovation-sql --publish 127.0.0.1:1433:1433 \
+     --env ACCEPT_EULA=Y --env MSSQL_PID=Developer --env MSSQL_SA_PASSWORD \
+     --volume innovation-sql-data:/var/opt/mssql \
+     mcr.microsoft.com/mssql/server:2022-latest
+   ```
+
+2. En `servidor-net/`, configura la conexión fuera de Git. Para el contenedor local, por ejemplo:
+
+   ```bash
+   export ConnectionStrings__InnovationHub="Server=localhost,1433;Database=InnovationHub;User Id=sa;Password=$MSSQL_SA_PASSWORD;TrustServerCertificate=True"
+   dotnet tool restore
+   dotnet ef database update
+   dotnet run -- --seed-demo
+   dotnet run -- --urls http://localhost:3000
+   ```
+
+   La opción de confiar en el certificado aplica al SQL Server local de desarrollo. Si tu SQL Server usa una instancia o credenciales diferentes, ajusta la cadena. Con autenticación integrada en SQL Server Express para Windows, el servidor típico es `localhost\SQLEXPRESS`. `ClientOrigin` permite configurar otro origen de React para CORS.
+
+3. En otra terminal, desde `cliente/`, copia `.env.example` a `.env.local` y apunta `VITE_API_URL` a `http://localhost:3000/api`. Ejecuta `npm ci` y `npm run dev`. Para usar la consulta a GitHub desde .NET, configura también el ajuste que el cliente ya admite, `VITE_GITHUB_API_URL=http://localhost:3000/api/github`.
+4. Abre el catálogo. Para probar solicitudes y equipos puedes iniciar con `ana@demo.innovation.test` o `diego@demo.innovation.test` y la contraseña ficticia `Demo2026!`. La carga de ejemplo está pensada para bases de desarrollo y usa identificadores estables. Los datos previos de MongoDB se conservan en su origen y el plan para trasladarlos está en [Modelo de datos](docs/modelo-datos.md#plan-de-migración).
+
+La especificación OpenAPI se sirve en `/openapi/v1.json`. La prueba de integración del repositorio se ejecuta contra una base de desarrollo migrada y cargada con datos ficticios, mediante `python3 servidor-net/prueba-integracion.py` desde la raíz. La prueba crea registros de demostración propios.
+
 ## Decisiones de diseño
  
 Se escogio una paleta de azules para el diseño de la página.

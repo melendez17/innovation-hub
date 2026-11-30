@@ -15,6 +15,18 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: servidor-net/global.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: cliente/package-lock.json
+      - name: Preparar React y el navegador
+        working-directory: cliente
+        run: |
+          npm ci
+          npm run lint
+          VITE_API_URL=http://127.0.0.1:3000/api npm run build
+          npm install --prefix "$RUNNER_TEMP/innovation-browser" --no-save playwright-core@1.65.1
       - name: Iniciar SQL Server temporal
         run: |
           password="Dev!$(openssl rand -hex 20)"
@@ -39,11 +51,15 @@ jobs:
       - name: Probar el recorrido funcional
         run: |
           dotnet run --no-build -- --urls http://127.0.0.1:3000 > "$RUNNER_TEMP/innovation-api.log" 2>&1 &
-          trap 'cat "$RUNNER_TEMP/innovation-api.log"; kill "$!" 2>/dev/null || true' EXIT
+          api_pid=$!
+          npm --prefix ../cliente run preview -- --host localhost --port 5173 --strictPort > "$RUNNER_TEMP/innovation-react.log" 2>&1 &
+          react_pid=$!
+          trap 'cat "$RUNNER_TEMP/innovation-api.log" "$RUNNER_TEMP/innovation-react.log"; kill "$api_pid" "$react_pid" 2>/dev/null || true' EXIT
           for attempt in {1..30}; do
-            if curl -fsS http://127.0.0.1:3000/openapi/v1.json -o /dev/null; then
+            if curl -fsS http://127.0.0.1:3000/openapi/v1.json -o /dev/null && curl -fsS http://localhost:5173 -o /dev/null; then
               python3 prueba-integracion.py http://127.0.0.1:3000/api
-              exit $?
+              NODE_PATH="$RUNNER_TEMP/innovation-browser/node_modules" CHROME_PATH="$(command -v google-chrome)" node prueba-react.cjs
+              exit 0
             fi
             sleep 1
           done

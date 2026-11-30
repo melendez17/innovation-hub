@@ -1,0 +1,50 @@
+name: Innovation Hub .NET
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  integracion:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: servidor-net
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: servidor-net/global.json
+      - name: Iniciar SQL Server temporal
+        run: |
+          password="Dev!$(openssl rand -hex 20)"
+          echo "::add-mask::$password"
+          echo "ConnectionStrings__InnovationHub=Server=127.0.0.1,1433;Database=InnovationHubCI;User Id=sa;Password=$password;TrustServerCertificate=True" >> "$GITHUB_ENV"
+          docker run --detach --name innovation-sql --publish 127.0.0.1:1433:1433             --env ACCEPT_EULA=Y --env MSSQL_PID=Developer --env MSSQL_SA_PASSWORD="$password"             mcr.microsoft.com/mssql/server:2022-latest
+          for attempt in {1..30}; do
+            if docker exec innovation-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$password" -C -Q 'SELECT 1' >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs --tail 40 innovation-sql
+          exit 1
+      - name: Compilar y aplicar migraciones
+        run: |
+          dotnet build
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --no-build
+          dotnet ef database update --no-build
+          dotnet run --no-build -- --seed-demo
+      - name: Probar el recorrido funcional
+        run: |
+          dotnet run --no-build -- --urls http://127.0.0.1:3000 > "$RUNNER_TEMP/innovation-api.log" 2>&1 &
+          trap 'cat "$RUNNER_TEMP/innovation-api.log"; kill "$!" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if curl -fsS http://127.0.0.1:3000/openapi/v1.json -o /dev/null; then
+              python3 prueba-integracion.py http://127.0.0.1:3000/api
+              exit $?
+            fi
+            sleep 1
+          done
+          exit 1

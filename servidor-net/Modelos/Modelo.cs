@@ -130,3 +130,19 @@ class Proyecto : Entidad
     public DateTimeOffset FechaUltimaModificacion { get; set; } = DateTimeOffset.UtcNow;
     public List<ProyectoTecnologia> Tecnologias { get; set; } = [];
 }
+
+class UsuarioCompetencia
+{
+    public int CompetenciaId { get; set; }
+    public int UsuarioId { get; set; }
+    public Competencia Competencia { get; set; } = null!;
+    public Usuario Usuario { get; set; } = null!;
+}
+
+class IniciativaCompetencia
+{
+    public int CompetenciaId { get; set; }
+    public int IniciativaId { get; set; }
+    public Competencia Competencia { get; set; } = null!;
+    public Iniciativa Iniciativa { get; set; } = null!;
+}

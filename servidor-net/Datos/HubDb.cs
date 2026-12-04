@@ -14,8 +14,8 @@ class HubDb(DbContextOptions<HubDb> options) : DbContext(options)
     public DbSet<UsuarioInteres> UsuarioIntereses => Set<UsuarioInteres>();
     public DbSet<IniciativaEtiqueta> IniciativaEtiquetas => Set<IniciativaEtiqueta>();
     public DbSet<ProyectoTecnologia> ProyectoTecnologias => Set<ProyectoTecnologia>();
-    public DbSet<Dictionary<string, object>> UsuarioCompetencias => Set<Dictionary<string, object>>("UsuarioCompetencias");
-    public DbSet<Dictionary<string, object>> IniciativaCompetencias => Set<Dictionary<string, object>>("IniciativaCompetencias");
+    public DbSet<UsuarioCompetencia> UsuarioCompetencias => Set<UsuarioCompetencia>();
+    public DbSet<IniciativaCompetencia> IniciativaCompetencias => Set<IniciativaCompetencia>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -32,14 +32,14 @@ class HubDb(DbContextOptions<HubDb> options) : DbContext(options)
         model.Entity<UsuarioInteres>().ToTable("UsuarioIntereses").HasKey(x => new { x.UsuarioId, x.Posicion });
         model.Entity<IniciativaEtiqueta>().ToTable("IniciativaEtiquetas").HasKey(x => new { x.IniciativaId, x.Posicion });
         model.Entity<ProyectoTecnologia>().ToTable("ProyectoTecnologias").HasKey(x => new { x.ProyectoId, x.Posicion });
-        model.Entity<Usuario>().HasMany(x => x.Competencias).WithMany().UsingEntity<Dictionary<string, object>>(
-            "UsuarioCompetencias",
-            right => right.HasOne<Competencia>().WithMany().HasForeignKey("CompetenciaId").OnDelete(DeleteBehavior.NoAction),
-            left => left.HasOne<Usuario>().WithMany().HasForeignKey("UsuarioId").OnDelete(DeleteBehavior.Cascade));
-        model.Entity<Iniciativa>().HasMany(x => x.Competencias).WithMany().UsingEntity<Dictionary<string, object>>(
-            "IniciativaCompetencias",
-            right => right.HasOne<Competencia>().WithMany().HasForeignKey("CompetenciaId").OnDelete(DeleteBehavior.NoAction),
-            left => left.HasOne<Iniciativa>().WithMany().HasForeignKey("IniciativaId").OnDelete(DeleteBehavior.Cascade));
+        model.Entity<Usuario>().HasMany(x => x.Competencias).WithMany().UsingEntity<UsuarioCompetencia>(
+            right => right.HasOne(x => x.Competencia).WithMany().HasForeignKey(x => x.CompetenciaId).OnDelete(DeleteBehavior.NoAction),
+            left => left.HasOne(x => x.Usuario).WithMany().HasForeignKey(x => x.UsuarioId).OnDelete(DeleteBehavior.Cascade),
+            join => join.HasKey(x => new { x.CompetenciaId, x.UsuarioId }));
+        model.Entity<Iniciativa>().HasMany(x => x.Competencias).WithMany().UsingEntity<IniciativaCompetencia>(
+            right => right.HasOne(x => x.Competencia).WithMany().HasForeignKey(x => x.CompetenciaId).OnDelete(DeleteBehavior.NoAction),
+            left => left.HasOne(x => x.Iniciativa).WithMany().HasForeignKey(x => x.IniciativaId).OnDelete(DeleteBehavior.Cascade),
+            join => join.HasKey(x => new { x.CompetenciaId, x.IniciativaId }));
         model.Entity<Iniciativa>().HasOne(x => x.Propietario).WithMany().OnDelete(DeleteBehavior.NoAction);
         model.Entity<Iniciativa>().HasMany(x => x.Miembros).WithOne().HasForeignKey(x => x.IniciativaId).OnDelete(DeleteBehavior.NoAction);
         model.Entity<Miembro>().HasOne(x => x.Usuario).WithMany().OnDelete(DeleteBehavior.NoAction);

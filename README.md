@@ -31,7 +31,7 @@ Se recomienda utilizar ventana de incognito para evitar problemas con el Local S
  
 ## Servidor de la entrega final
 
-La [guía de la consigna ajustada](docs/entrega-final.md) documenta el alcance, la rúbrica y los ajustes pendientes. Los CRUD escogidos para la entrega son **Iniciativas** y **Solicitudes de participación**.
+La [guía de la consigna ajustada](docs/entrega-final.md) documenta el alcance, la rúbrica y el estado de la revisión. Los CRUD escogidos para la entrega son **Iniciativas** y **Solicitudes de participación**. Consulta el [contrato de referencia reconstruido](docs/api-contract.md) y las [cinco respuestas de la entrega](docs/respuestas.md). La autorización aplica el nivel completo en los dos CRUD, con verificaciones de propiedad y visibilidad.
 
 La API de `servidor-net/` usa ASP.NET Core, EF Core 10.0.14 y SQL Server. El cliente React consume las mismas rutas que en el Avance 2 mediante `VITE_API_URL`.
 

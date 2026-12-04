@@ -95,6 +95,9 @@ sealed partial class Contrato
         var mensaje = Requerido(j, "mensaje", e);
         var rol = Requerido(j, "rol", e);
         var disponibilidad = Requerido(j, "disponibilidad", e);
+        if (e.ContainsKey("mensaje")) e["mensaje"] = "Escriba un mensaje de presentación.";
+        if (e.ContainsKey("rol")) e["rol"] = "Indique el rol que desea desempeñar.";
+        if (e.ContainsKey("disponibilidad")) e["disponibilidad"] = "Indique su disponibilidad para participar.";
         Revisar(e);
         return (comp!.ToLowerInvariant(), mensaje, rol, disponibilidad);
     }
@@ -114,7 +117,7 @@ sealed partial class Contrato
         var key = ValidarId(id);
         await using var tx = await Escribir();
         var i = await Visibles(Iniciativas(), sesion.UsuarioId).SingleOrDefaultAsync(x => x.PublicId == key)
-            ?? throw Ausente("La iniciativa no existe o no tiene acceso.");
+            ?? throw new ErrorApi(404, "NO_ENCONTRADA", "La iniciativa no existe o no tiene acceso.", new { });
         if (i.PropietarioId == sesion.UsuarioId) throw Prohibido("No puede solicitar participar en su propia iniciativa.");
         if (!EstadosActivos.Contains(i.Estado)) throw Conflicto("La iniciativa no admite solicitudes en su estado actual.");
         if (Integra(i, sesion.UsuarioId)) throw Conflicto("Ya forma parte del equipo de esta iniciativa.");
@@ -128,7 +131,8 @@ sealed partial class Contrato
         catch (DbUpdateException e) when (e.InnerException is SqlException { Number: 2601 or 2627 })
         { throw Conflicto("Ya tiene una solicitud pendiente para esta iniciativa."); }
         await tx.CommitAsync();
-        return Resultado.Json(SolicitudJson(s), statusCode: 201);
+        return Resultado.Json(new SolicitudCreadaDto(s.PublicId, i.PublicId, u.PublicId,
+            s.Mensaje, s.Competencia.PublicId, s.Rol, s.Disponibilidad, s.FechaSolicitud, s.Estado), statusCode: 201);
     }
 
     public async Task<Resultado> CambiarSolicitud(string id, string accion)
@@ -142,6 +146,8 @@ sealed partial class Contrato
             var j = await Cuerpo();
             var entrada = new ResolverSolicitudDto(Opcion(j, "decision", e, ["Aceptada", "Rechazada"]),
                 Opcional(j, "comentario", e));
+            if (e.ContainsKey("decision")) e["decision"] = "Indique Aceptada o Rechazada.";
+            if (e.ContainsKey("comentario")) e["comentario"] = "Escriba el comentario como texto.";
             Revisar(e);
             decision = entrada.Decision;
             comentario = entrada.Comentario;

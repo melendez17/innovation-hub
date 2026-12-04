@@ -47,12 +47,16 @@ perfil = pedir("PUT", "/usuarios/me", data={"nombre": "Sofía", "apellido1": "Mo
     "carrera": "Diseño digital", "competencias": [comp], "intereses": ["Diseño", "Inclusión"]},
     token=solicitante)
 assert perfil["competencias"][0]["_id"] == comp and perfil["intereses"] == ["Diseño", "Inclusión"]
+pedir("POST", "/sesiones", 401, {"email": email, "password": "contraseña incorrecta"})
+pedir("GET", "/usuarios/me", 401, token="a" * 43)
 datos = {"titulo": f"Mapa de prueba {sufijo}", "tipo": "Reto", "resumen": "Resumen de prueba",
     "descripcion": "Descripción de prueba", "categoria": "Tecnología", "visibilidad": "Pública",
     "cantidadIntegrantes": 2, "competencias": [comp], "etiquetas": ["campus", "mapa"]}
 iniciativa = pedir("POST", "/iniciativas", 201, datos, owner)
 ruta = "/iniciativas/" + iniciativa["_id"]
 pedir("GET", ruta, 404)
+pedir("PUT", ruta, 401, datos)
+pedir("GET", ruta, 404, token=solicitante)
 pedir("PUT", ruta, 403, datos, solicitante)
 pedir("PUT", ruta, data={**datos, "etiquetas": ["accesibilidad"]}, token=owner)
 pedir("POST", ruta + "/publicacion", token=owner)
@@ -60,7 +64,11 @@ detalle = pedir("GET", ruta)
 assert detalle["accesoCompleto"] and detalle["competencias"][0]["_id"] == comp
 assert detalle["etiquetas"] == ["accesibilidad"]
 solicitud = {"competenciaId": comp, "mensaje": "Puedo ayudar.", "rol": "Diseñadora", "disponibilidad": "Tardes"}
+errores = pedir("POST", ruta + "/solicitudes", 400, {}, solicitante)["error"]
+assert errores["codigo"] == "DATOS_INVALIDOS" and set(errores["detalles"]) == set(solicitud)
 s = pedir("POST", ruta + "/solicitudes", 201, solicitud, solicitante)
+assert set(s) == {"_id", "iniciativaId", "solicitanteId", "mensaje", "competenciaId",
+                  "rol", "disponibilidad", "fechaSolicitud", "estado"}
 pedir("POST", ruta + "/solicitudes", 409, solicitud, solicitante)
 assert pedir("GET", ruta + "/solicitudes", token=owner)["total"] == 1
 sruta = "/solicitudes/" + s["_id"]

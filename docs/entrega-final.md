@@ -24,14 +24,14 @@ La consigna acotada usa datos de prueba que permitan demostrar el sistema desde 
 
 | Requisito | Estado de la rama `entrega-final-dotnet` |
 | --- | --- |
-| SQL Server y datos de prueba | La migración crea 12 tablas y GitHub Actions ya validó el esquema y la carga de demostración. Durante el ajuste, comprobar que entidades, navegaciones y `DbSet` correspondan a cada tabla, incluidas las intermedias. |
-| Controladores y capas | La API registra rutas en `Program.cs` y las delega a `Contrato`. Falta reorganizar el código en `Controllers/`, `Servicios/`, `Dtos/`, `Modelos/` y `Datos/`. Los controladores deben recibir el servicio por constructor y traducir sus resultados a HTTP. |
-| DTOs y EF Core | Hay validaciones, consultas asíncronas y paginación en SQL. Falta declarar como `record` los DTOs de creación, actualización y salida, proyectar con `Select` donde corresponda y comprobar la equivalencia de los errores. |
-| Autenticación y secretos | La API emite tokens Bearer opacos y guarda su hash. Revisar cómo aplicar la clave de token en User Secrets conservando el formato de token del contrato. Comprobar 401, visibilidad y 403 en los dos CRUD. |
-| Contrato de referencia | Express está en `servidor/`. En GitHub no se encontró la etiqueta `entrega-2` ni, en la historia disponible, el archivo `docs/api-contract.md`. Recuperar el original del Avance 2 o identificar el commit de referencia antes de afirmar paridad exacta. Conservar ambos servidores. La consigna muestra `servidor-js/` como nombre para Express. |
-| Demostración desde React | La ejecución de CI comprobó catálogo, detalle, inicio de sesión y perfil en navegador, y el flujo principal por HTTP sobre SQL Server. Falta completar los dos CRUD y registro en el navegador con el cliente de referencia. |
-| Documento de respuestas | Falta crear `docs/respuestas.md` con los extractos reales del código reorganizado. |
-| Publicación | Publicar `entrega-3` cuando se hayan verificado el código y los documentos que van a entregarse. El historial debe evidenciar el avance progresivo del trabajo. |
+| SQL Server y datos de prueba | La migración crea 12 tablas. Las dos relaciones muchos a muchos tienen entidades intermedias y el contexto expone un `DbSet` por tabla. |
+| Controladores y capas | El servidor ya organiza las responsabilidades en `Controllers/`, `Servicios/`, `Dtos/`, `Modelos/` y `Datos/`. Los controladores reciben el servicio por constructor y convierten sus resultados a HTTP. |
+| DTOs y EF Core | Iniciativas y Solicitudes usan records de entrada y salida. Los listados filtran y paginan en SQL. Las proyecciones del catálogo de competencias y los DTOs de las iniciativas conservan el formato del cliente. |
+| Autenticación y secretos | La API emite tokens Bearer opacos y guarda un HMAC de cada token. La clave `Sesion:Clave` y la cadena de conexión se configuran fuera del repositorio. |
+| Contrato de referencia | Se reconstruyó [el contrato](api-contract.md) desde Express en `2d4edf6`. El contenido de React coincide con ese commit. Falta verificar la referencia oficial si se recupera la etiqueta `entrega-2` o su contrato original. Express permanece en `servidor/`. |
+| Demostración desde React | La prueba de navegador cubre registro, inicio de sesión, creación, edición, publicación y archivo de una iniciativa, y creación, consulta, edición, cancelación y resolución de solicitudes. |
+| Documento de respuestas | [Las cinco respuestas](respuestas.md) citan extractos del código de esta revisión. |
+| Publicación | La etiqueta `entrega-3` y el TXT quedan pendientes de la revisión del estudiante. |
 
 ## Contenido de `docs/respuestas.md`
 

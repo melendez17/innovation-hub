@@ -11,3 +11,7 @@ internal sealed record SolicitudDto(
     string _id, string IniciativaId, string SolicitanteId, IniciativaSolicitudDto Iniciativa,
     SolicitanteDto Solicitante, string Mensaje, string CompetenciaId, CompetenciaDto Competencia,
     string Rol, string Disponibilidad, DateTimeOffset FechaSolicitud, string Estado, RespuestaSolicitudDto? Respuesta);
+
+internal sealed record SolicitudCreadaDto(
+    string _id, string IniciativaId, string SolicitanteId, string Mensaje, string CompetenciaId,
+    string Rol, string Disponibilidad, DateTimeOffset FechaSolicitud, string Estado);

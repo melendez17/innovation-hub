@@ -27,28 +27,27 @@ sealed partial class Contrato
         return sesion;
     }
 
-    private static object Perfil(Usuario u, bool privado, bool expandir = true)
+    private static PerfilDto Perfil(Usuario u, bool privado, bool expandir = true)
     {
-        var json = new Dictionary<string, object?>
+        var campos = new Dictionary<string, object?>();
+        if (expandir || u.FechaUltimaModificacion.HasValue || u.DescripcionPersonal is not null ||
+            u.Portafolio is not null || u.Intereses.Count > 0)
         {
-            ["_id"] = u.PublicId, ["nombre"] = u.Nombre, ["apellido1"] = u.Apellido1, ["apellido2"] = u.Apellido2,
-            ["tipo"] = u.Tipo, ["carrera"] = u.Carrera, ["disponibilidad"] = u.Disponibilidad,
-            ["competencias"] = expandir ? CompetenciasJson(u.Competencias) : u.Competencias.Select(c => c.PublicId).ToArray()
-        };
-        if (expandir || u.FechaUltimaModificacion.HasValue)
-        {
-            json["descripcionPersonal"] = u.DescripcionPersonal;
-            json["intereses"] = u.Intereses.OrderBy(i => i.Posicion).Select(i => i.Texto).ToArray();
-            json["portafolio"] = u.Portafolio;
+            campos["descripcionPersonal"] = u.DescripcionPersonal;
+            campos["intereses"] = u.Intereses.OrderBy(i => i.Posicion).Select(i => i.Texto).ToArray();
+            campos["portafolio"] = u.Portafolio;
         }
         if (privado)
         {
-            json["email"] = u.Email;
-            json["estado"] = u.Estado;
-            json["fechaRegistro"] = u.FechaRegistro;
-            if (u.FechaUltimaModificacion.HasValue) json["fechaUltimaModificacion"] = u.FechaUltimaModificacion;
+            campos["email"] = u.Email;
+            campos["estado"] = u.Estado;
+            campos["fechaRegistro"] = u.FechaRegistro;
+            if (u.FechaUltimaModificacion.HasValue) campos["fechaUltimaModificacion"] = u.FechaUltimaModificacion;
         }
-        return json;
+        object competencias = expandir ? CompetenciasJson(u.Competencias)
+            : u.Competencias.Select(c => c.PublicId).ToArray();
+        return new PerfilDto(u.PublicId, u.Nombre, u.Apellido1, u.Apellido2, u.Tipo, u.Carrera,
+            u.Disponibilidad, competencias) { CamposOpcionales = campos };
     }
 
     public async Task<Resultado> IniciarSesion()
@@ -57,7 +56,7 @@ sealed partial class Contrato
         var email = Texto(datos, "email")?.Trim().ToLowerInvariant();
         var password = Texto(datos, "password");
         if (email is null || !EmailValido(email) || password is null || password.Length is < 1 or > 128)
-            throw Datos("Envíe un correo y contraseña válidos.");
+            throw Datos("Envíe un correo válido y una contraseña.");
         var credenciales = new CredencialesDto(email, password);
         var u = await Usuarios().SingleOrDefaultAsync(x => x.Email == credenciales.Email);
         var coincide = Passwords.VerifyHashedPassword(u ?? new Usuario(), u?.PasswordHash ?? HashFicticio, credenciales.Password);

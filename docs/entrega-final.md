@@ -26,7 +26,7 @@ La consigna acotada usa datos de prueba que permitan demostrar el sistema desde 
 | --- | --- |
 | SQL Server y datos de prueba | La migración crea 12 tablas. Las dos relaciones muchos a muchos tienen entidades intermedias y el contexto expone un `DbSet` por tabla. |
 | Controladores y capas | El servidor ya organiza las responsabilidades en `Controllers/`, `Servicios/`, `Dtos/`, `Modelos/` y `Datos/`. Los controladores reciben el servicio por constructor y convierten sus resultados a HTTP. |
-| DTOs y EF Core | Iniciativas y Solicitudes usan records de entrada y salida. Los listados filtran y paginan en SQL. Las proyecciones del catálogo de competencias y los DTOs de las iniciativas conservan el formato del cliente. |
+| DTOs y EF Core | Iniciativas y Solicitudes usan records de entrada y salida. Los listados filtran y paginan en SQL. El catálogo de competencias y los listados de solicitudes se proyectan a DTO en la consulta. El detalle de iniciativas arma una salida completa o reducida según los permisos. |
 | Autenticación y secretos | La API emite tokens Bearer opacos y guarda un HMAC de cada token. La clave `Sesion:Clave` y la cadena de conexión se configuran fuera del repositorio. |
 | Contrato de referencia | Se reconstruyó [el contrato](api-contract.md) desde Express en `2d4edf6`. El contenido de React coincide con ese commit. Falta verificar la referencia oficial si se recupera la etiqueta `entrega-2` o su contrato original. Express permanece en `servidor/`. |
 | Demostración desde React | La prueba de navegador cubre registro, inicio de sesión, creación, edición, publicación y archivo de una iniciativa, y creación, consulta, edición, cancelación y resolución de solicitudes. |

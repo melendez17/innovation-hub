@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq.Expressions;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,6 +20,17 @@ sealed partial class Contrato
         s.FechaSolicitud, s.Estado, s.FechaDecision is { } fecha
             ? new RespuestaSolicitudDto(s.Estado, s.ComentarioRespuesta, fecha) : null);
 
+    private static readonly Expression<Func<Solicitud, SolicitudDto>> ProyectarSolicitud = s =>
+        new SolicitudDto(s.PublicId, s.Iniciativa.PublicId, s.Solicitante.PublicId,
+            new IniciativaSolicitudDto(s.Iniciativa.PublicId, s.Iniciativa.Titulo),
+            new SolicitanteDto(s.Solicitante.PublicId, s.Solicitante.Nombre, s.Solicitante.Apellido1,
+                s.Solicitante.Apellido2, s.Solicitante.Carrera, s.Solicitante.Tipo,
+                s.Solicitante.Competencias.OrderBy(c => c.Nombre)
+                    .Select(c => new CompetenciaDto(c.PublicId, c.Nombre)).ToArray()),
+            s.Mensaje, s.Competencia.PublicId, new CompetenciaDto(s.Competencia.PublicId, s.Competencia.Nombre),
+            s.Rol, s.Disponibilidad, s.FechaSolicitud, s.Estado,
+            s.FechaDecision.HasValue ? new RespuestaSolicitudDto(s.Estado, s.ComentarioRespuesta, s.FechaDecision.Value) : null);
+
     private DateTimeOffset? FechaFiltro(string campo)
     {
         if (Filtro(campo) is not { } text) return null;
@@ -34,7 +46,7 @@ sealed partial class Contrato
     {
         var sesion = (await Autenticar())!;
         string[] filtros = ["estado", "competenciaId", "rol", "desde", "hasta"];
-        var q = Solicitudes().AsNoTracking();
+        var q = db.Solicitudes.AsNoTracking();
         if (iniciativaId is not null)
         {
             var key = ValidarId(iniciativaId);
@@ -69,9 +81,10 @@ sealed partial class Contrato
         if (hasta.HasValue) q = q.Where(s => s.FechaSolicitud <= hasta);
         var total = await q.CountAsync();
         var orden = p.Sort == "fechaSolicitud" ? q.OrderBy(s => s.FechaSolicitud) : q.OrderByDescending(s => s.FechaSolicitud);
-        var items = await orden.ThenBy(s => s.PublicId).Skip(p.Salto).Take(p.Size).ToListAsync();
+        var items = await orden.ThenBy(s => s.PublicId).Skip(p.Salto).Take(p.Size)
+            .Select(ProyectarSolicitud).ToArrayAsync();
         NoStore();
-        return Resultado.Ok(Pagina(items.Select(x => (object)SolicitudJson(x)).ToArray(), total, p));
+        return Resultado.Ok(Pagina(items, total, p));
     }
 
     public async Task<Resultado> VerSolicitud(string id)

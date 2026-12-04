@@ -12,8 +12,18 @@ sealed class ErrorApi(int estado, string codigo, string mensaje, object? detalle
     public object? Detalles => detalles;
 }
 
-sealed partial class Contrato(HubDb db, IHttpContextAccessor accessor)
+public sealed partial class Contrato
 {
+    private readonly HubDb db;
+    private readonly IHttpContextAccessor accessor;
+    private readonly ClaveSesion claveSesion;
+
+    internal Contrato(HubDb db, IHttpContextAccessor accessor, ClaveSesion claveSesion)
+    {
+        this.db = db;
+        this.accessor = accessor;
+        this.claveSesion = claveSesion;
+    }
     private HttpContext Http => accessor.HttpContext!;
     private IQueryCollection Query => Http.Request.Query;
     private static readonly string[] Tipos = ["Reto", "Idea", "Necesidad"];
@@ -123,42 +133,36 @@ sealed partial class Contrato(HubDb db, IHttpContextAccessor accessor)
         : q.Where(x => x.Estado != "Borrador" && x.Visibilidad == "Pública");
     private static bool Integra(Iniciativa i, int? uid) => i.PropietarioId == uid ||
         i.Miembros.Any(m => m.UsuarioId == uid && m.EstadoParticipacion == "Activo");
-    private static object CompetenciaJson(Competencia c) => new { _id = c.PublicId, nombre = c.Nombre };
-    private static object[] CompetenciasJson(IEnumerable<Competencia> cs) => cs.OrderBy(x => x.Nombre, StringComparer.Create(new("es"), true))
+    private static CompetenciaDto CompetenciaJson(Competencia c) => new(c.PublicId, c.Nombre);
+    private static CompetenciaDto[] CompetenciasJson(IEnumerable<Competencia> cs) => cs.OrderBy(x => x.Nombre, StringComparer.Create(new("es"), true))
         .Select(CompetenciaJson).ToArray();
-    private static object UsuarioBreve(Usuario u) => new { _id = u.PublicId, nombre = u.Nombre, apellido1 = u.Apellido1, apellido2 = u.Apellido2, email = u.Email };
+    private static UsuarioBreveDto UsuarioBreve(Usuario u) => new(u.PublicId, u.Nombre, u.Apellido1, u.Apellido2, u.Email);
     private static IEnumerable<Usuario> Equipo(Iniciativa i) => i.Miembros.Where(m => m.EstadoParticipacion == "Activo")
         .Select(m => m.Usuario).Prepend(i.Propietario).DistinctBy(u => u.Id).OrderBy(u => u.PublicId);
-    private static object IniciativaJson(Iniciativa i, int? uid)
+    private static object IniciativaJson(Iniciativa i, int? uid) =>
+        i.Visibilidad == "Restringida" && !Integra(i, uid)
+            ? new IniciativaRestringidaDto(i.PublicId, i.Titulo, i.Tipo, i.Resumen, i.Categoria,
+                CompetenciasJson(i.Competencias), i.Visibilidad, false)
+            : IniciativaCompleta(i, true);
+
+    private static IniciativaDto IniciativaCompleta(Iniciativa i, bool? accesoCompleto)
     {
-        var competencias = CompetenciasJson(i.Competencias);
-        if (i.Visibilidad == "Restringida" && !Integra(i, uid))
-            return new { _id = i.PublicId, titulo = i.Titulo, tipo = i.Tipo, resumen = i.Resumen, categoria = i.Categoria, competencias, visibilidad = i.Visibilidad, accesoCompleto = false };
         var miembros = Equipo(i).Select(UsuarioBreve).ToArray();
-        var json = new Dictionary<string, object?>
-        {
-            ["_id"] = i.PublicId, ["titulo"] = i.Titulo, ["tipo"] = i.Tipo, ["resumen"] = i.Resumen,
-            ["descripcion"] = i.Descripcion, ["problema"] = i.Problema, ["beneficiados"] = i.Beneficiados,
-            ["categoria"] = i.Categoria, ["visibilidad"] = i.Visibilidad, ["cantidadIntegrantes"] = i.CantidadIntegrantes,
-            ["estado"] = i.Estado, ["propietarioId"] = i.Propietario.PublicId, ["propietario"] = UsuarioBreve(i.Propietario),
-            ["fechaCreacion"] = i.FechaCreacion, ["fechaPublicacion"] = i.FechaPublicacion,
-            ["fechaUltimaModificacion"] = i.FechaUltimaModificacion, ["etiquetas"] = i.Etiquetas.OrderBy(e => e.Posicion).Select(e => e.Texto).ToArray(),
-            ["miembros"] = miembros, ["competencias"] = competencias, ["integrantesActuales"] = miembros.Length,
-            ["espaciosDisponibles"] = Math.Max(0, i.CantidadIntegrantes - miembros.Length)
-        };
-        if (i.Proyecto is not null) json["proyectoId"] = i.Proyecto.PublicId;
-        if (uid.HasValue || i.Visibilidad == "Pública") json["accesoCompleto"] = true;
-        return json;
+        return new IniciativaDto(i.PublicId, i.Titulo, i.Tipo, i.Resumen, i.Descripcion, i.Problema, i.Beneficiados,
+            i.Categoria, i.Visibilidad, i.CantidadIntegrantes, i.Estado, i.Propietario.PublicId, UsuarioBreve(i.Propietario),
+            i.FechaCreacion, i.FechaPublicacion, i.FechaUltimaModificacion,
+            i.Etiquetas.OrderBy(e => e.Posicion).Select(e => e.Texto).ToArray(), miembros, CompetenciasJson(i.Competencias),
+            miembros.Length, Math.Max(0, i.CantidadIntegrantes - miembros.Length), i.Proyecto?.PublicId, accesoCompleto);
     }
-    public async Task<IResult> ListarCompetencias() => Results.Ok(await db.Competencias.AsNoTracking().OrderBy(x => x.Nombre)
-        .Select(x => new { _id = x.PublicId, nombre = x.Nombre }).ToListAsync());
-    public async Task<IResult> VerIniciativa(string id)
+    public async Task<Resultado> ListarCompetencias() => Resultado.Ok(await db.Competencias.AsNoTracking().OrderBy(x => x.Nombre)
+        .Select(x => new CompetenciaDto(x.PublicId, x.Nombre)).ToListAsync());
+    public async Task<Resultado> VerIniciativa(string id)
     {
         var uid = (await Autenticar(false))?.UsuarioId;
         var key = ValidarId(id);
         var i = await Visibles(Iniciativas().AsNoTracking(), uid).SingleOrDefaultAsync(x => x.PublicId == key)
             ?? throw Ausente("La iniciativa no existe o no tiene acceso.");
-        return Results.Ok(IniciativaJson(i, uid));
+        return Resultado.Ok(IniciativaJson(i, uid));
     }
     private async Task<List<Competencia>> Competencias(string[] ids, string campo = "competencias")
     {

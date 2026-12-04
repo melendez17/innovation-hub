@@ -8,7 +8,10 @@ var builder = WebApplication.CreateBuilder(args);
 var connection = builder.Configuration.GetConnectionString("InnovationHub") ??
     throw new InvalidOperationException("Configure ConnectionStrings:InnovationHub.");
 builder.Services.AddDbContext<HubDb>(options => options.UseSqlServer(connection));
-builder.Services.AddScoped<Contrato>();
+builder.Services.AddSingleton(new ClaveSesion(builder.Configuration["Sesion:Clave"]));
+builder.Services.AddScoped(sp => new Contrato(sp.GetRequiredService<HubDb>(),
+    sp.GetRequiredService<IHttpContextAccessor>(), sp.GetRequiredService<ClaveSesion>()));
+builder.Services.AddControllers().AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new FechaJson()));
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddOpenApi();
 builder.Services.AddHttpClient("GitHub", client =>
@@ -68,34 +71,8 @@ app.Use(async (context, next) =>
     }
 });
 app.MapOpenApi();
+app.MapControllers();
 var api = app.MapGroup("/api");
-api.MapGet("/competencias", (Contrato c) => c.ListarCompetencias());
-api.MapGet("/iniciativas", (Contrato c) => c.ListarIniciativas());
-api.MapGet("/iniciativas/{id}", (Contrato c, string id) => c.VerIniciativa(id));
-api.MapPost("/iniciativas", (Contrato c) => c.GuardarIniciativa(null)).Accepts<JsonElement>("application/json");
-api.MapPut("/iniciativas/{id}", (Contrato c, string id) => c.GuardarIniciativa(id)).Accepts<JsonElement>("application/json");
-api.MapPost("/iniciativas/{id}/publicacion", (Contrato c, string id) => c.Publicar(id));
-api.MapDelete("/iniciativas/{id}", (Contrato c, string id) => c.EliminarIniciativa(id));
-api.MapGet("/usuarios", (Contrato c) => c.ListarUsuarios());
-api.MapGet("/usuarios/me", (Contrato c) => c.VerUsuario(null));
-api.MapPut("/usuarios/me", (Contrato c) => c.GuardarUsuario(false)).Accepts<JsonElement>("application/json");
-api.MapGet("/usuarios/{id}", (Contrato c, string id) => c.VerUsuario(id));
-api.MapPost("/usuarios", (Contrato c) => c.GuardarUsuario(true)).Accepts<JsonElement>("application/json");
-api.MapPost("/sesiones", (Contrato c) => c.IniciarSesion()).Accepts<JsonElement>("application/json");
-api.MapGet("/sesiones/actual", (Contrato c) => c.SesionActual(false));
-api.MapDelete("/sesiones/actual", (Contrato c) => c.SesionActual(true));
-api.MapGet("/solicitudes", (Contrato c) => c.ListarSolicitudes(null));
-api.MapGet("/solicitudes/{id}", (Contrato c, string id) => c.VerSolicitud(id));
-api.MapPut("/solicitudes/{id}", (Contrato c, string id) => c.CambiarSolicitud(id, "editar")).Accepts<JsonElement>("application/json");
-api.MapPost("/solicitudes/{id}/cancelacion", (Contrato c, string id) => c.CambiarSolicitud(id, "cancelar"));
-api.MapPost("/solicitudes/{id}/resolucion", (Contrato c, string id) => c.CambiarSolicitud(id, "resolver")).Accepts<JsonElement>("application/json");
-api.MapPost("/iniciativas/{id}/solicitudes", (Contrato c, string id) => c.CrearSolicitud(id)).Accepts<JsonElement>("application/json");
-api.MapGet("/iniciativas/{id}/solicitudes", (Contrato c, string id) => c.ListarSolicitudes(id));
-api.MapGet("/iniciativas/{id}/miembros", (Contrato c, string id) => c.ListarMiembros(id));
-api.MapPost("/iniciativas/{id}/miembros/{usuarioId}/retiro", (Contrato c, string id, string usuarioId) => c.Retirar(id, usuarioId));
-api.MapPost("/iniciativas/{id}/proyecto", (Contrato c, string id) => c.CrearProyecto(id)).Accepts<JsonElement>("application/json");
-api.MapGet("/proyectos", (Contrato c) => c.ListarProyectos());
-api.MapGet("/proyectos/{id}", (Contrato c, string id) => c.VerProyecto(id));
 api.MapGet("/github/repos/{owner}/{repo}", GitHub.Consultar);
 app.Run();
 

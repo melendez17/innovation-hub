@@ -49,13 +49,14 @@ La API de `servidor-net/` usa ASP.NET Core, EF Core 10.0.14 y SQL Server. El cli
    ```bash
    export DOTNET_ENVIRONMENT=Development
    dotnet user-secrets set "ConnectionStrings:InnovationHub" "Server=localhost,1433;Database=InnovationHub;User Id=sa;Password=$MSSQL_SA_PASSWORD;TrustServerCertificate=True"
+   dotnet user-secrets set "Sesion:Clave" "$(openssl rand -hex 32)"
    dotnet tool restore
    dotnet ef database update
    dotnet run -- --seed-demo
    dotnet run -- --urls http://localhost:3000
    ```
 
-   La opción de confiar en el certificado aplica al SQL Server local de desarrollo. Si tu SQL Server usa una instancia o credenciales diferentes, ajusta la cadena. Con autenticación integrada en SQL Server Express para Windows, el servidor típico es `localhost\SQLEXPRESS`. `ClientOrigin` permite configurar otro origen de React para CORS.
+   Conserva la clave de sesión para que los tokens vigentes sigan siendo válidos. Generar una clave nueva invalida las sesiones anteriores. La opción de confiar en el certificado aplica al SQL Server local de desarrollo. Si tu SQL Server usa una instancia o credenciales diferentes, ajusta la cadena. Con autenticación integrada en SQL Server Express para Windows, el servidor típico es `localhost\SQLEXPRESS`. `ClientOrigin` permite configurar otro origen de React para CORS.
 
 3. En otra terminal, desde `cliente/`, copia `.env.example` a `.env.local` y apunta `VITE_API_URL` a `http://localhost:3000/api`. Ejecuta `npm ci` y `npm run dev`. Para la demostración, GitHub se consulta desde React con su configuración original.
 4. Abre el catálogo. Para probar solicitudes y equipos puedes iniciar con `ana@demo.innovation.test` o `diego@demo.innovation.test` y la contraseña ficticia `Demo2026!`. La carga de ejemplo está pensada para bases de desarrollo y usa identificadores estables. Los datos previos de MongoDB se conservan en su origen y el plan para trasladarlos está en [Modelo de datos](docs/modelo-datos.md#plan-de-migración).

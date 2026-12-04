@@ -7,7 +7,7 @@ sealed partial class Contrato
 {
     private static readonly string[] EstadosActivos = ["Publicada", "En formación de equipo"];
 
-    public async Task<IResult> ListarIniciativas()
+    public async Task<Resultado> ListarIniciativas()
     {
         var uid = (await Autenticar(false))?.UsuarioId;
         var p = Paginacion(["ambito", "tipo", "categoria", "competenciaId", "estado", "propietarioId", "visibilidad", "conEspacios", "q"], ["titulo", "fechaCreacion"], "-fechaCreacion");
@@ -59,7 +59,7 @@ sealed partial class Contrato
             _ => q.OrderByDescending(i => i.FechaCreacion)
         };
         var items = await orden.ThenBy(i => i.PublicId).Skip(p.Salto).Take(p.Size).ToListAsync();
-        return Results.Ok(Pagina(items.Select(i => IniciativaJson(i, uid)).ToArray(), total, p));
+        return Resultado.Ok(Pagina(items.Select(i => IniciativaJson(i, uid)).ToArray(), total, p));
     }
 
     private async Task<Iniciativa> DelPropietario(string key, int propietario, string mensaje)
@@ -69,14 +69,42 @@ sealed partial class Contrato
         return iniciativa;
     }
 
-    private static object IniciativaEscrita(Iniciativa i)
+    private static DatosIniciativa ValidarIniciativa(JsonElement j)
     {
-        var json = (Dictionary<string, object?>)IniciativaJson(i, i.PropietarioId);
-        json.Remove("accesoCompleto");
-        return json;
+        var e = new Dictionary<string, string>();
+        var cupo = Campo(j, "cantidadIntegrantes");
+        var numero = 0;
+        if (cupo.ValueKind != JsonValueKind.Number || !cupo.TryGetInt32(out numero) || numero < 1)
+            e["cantidadIntegrantes"] = "Indique un número entero mayor que cero.";
+        var datos = new DatosIniciativa(
+            Requerido(j, "titulo", e, 2), Opcion(j, "tipo", e, Tipos), Requerido(j, "resumen", e, 2),
+            Requerido(j, "descripcion", e, 2), Opcional(j, "problema", e), Opcional(j, "beneficiados", e),
+            Opcion(j, "categoria", e, Categorias), Opcion(j, "visibilidad", e, Visibilidades), numero,
+            Arreglo(j, "competencias", e, true), Arreglo(j, "etiquetas", e));
+        Revisar(e);
+        return datos;
     }
 
-    public async Task<IResult> GuardarIniciativa(string? id)
+    private async Task AplicarIniciativa(Iniciativa i, DatosIniciativa datos)
+    {
+        if (datos.CantidadIntegrantes < Equipo(i).Count())
+            throw Conflicto("La cantidad de integrantes no puede ser menor que el equipo actual.");
+        i.Competencias = await Competencias(datos.Competencias);
+        i.Titulo = datos.Titulo;
+        i.Tipo = datos.Tipo;
+        i.Resumen = datos.Resumen;
+        i.Descripcion = datos.Descripcion;
+        i.Problema = datos.Problema;
+        i.Beneficiados = datos.Beneficiados;
+        i.Categoria = datos.Categoria;
+        i.Visibilidad = datos.Visibilidad;
+        i.CantidadIntegrantes = datos.CantidadIntegrantes;
+        i.FechaUltimaModificacion = DateTimeOffset.UtcNow;
+        ActualizarTextos(i.Etiquetas, datos.Etiquetas, x => x.Posicion, (x, t) => x.Texto = t,
+            (n, t) => new IniciativaEtiqueta { Posicion = n, Texto = t });
+    }
+
+    public async Task<Resultado> GuardarIniciativa(string? id)
     {
         var sesion = (await Autenticar())!;
         var key = id is null ? null : ValidarId(id);
@@ -85,34 +113,24 @@ sealed partial class Contrato
         var i = key is null ? new Iniciativa { Propietario = sesion.Usuario } :
             await DelPropietario(key, sesion.UsuarioId, "Solo el propietario puede modificar esta iniciativa.");
         if (i.Estado == "Archivada") throw Conflicto("No se puede modificar una iniciativa archivada.");
-        var e = new Dictionary<string, string>();
-        i.Titulo = Requerido(j, "titulo", e, 2);
-        i.Tipo = Opcion(j, "tipo", e, Tipos);
-        i.Resumen = Requerido(j, "resumen", e, 2);
-        i.Descripcion = Requerido(j, "descripcion", e, 2);
-        i.Problema = Opcional(j, "problema", e);
-        i.Beneficiados = Opcional(j, "beneficiados", e);
-        i.Categoria = Opcion(j, "categoria", e, Categorias);
-        i.Visibilidad = Opcion(j, "visibilidad", e, Visibilidades);
-        var ids = Arreglo(j, "competencias", e, true);
-        var etiquetas = Arreglo(j, "etiquetas", e);
-        var cupo = Campo(j, "cantidadIntegrantes");
-        if (cupo.ValueKind != JsonValueKind.Number || !cupo.TryGetInt32(out var numero) || numero < 1)
-            e["cantidadIntegrantes"] = "Indique un número entero mayor que cero.";
-        else i.CantidadIntegrantes = numero;
-        Revisar(e);
-        if (i.CantidadIntegrantes < Equipo(i).Count()) throw Conflicto("La cantidad de integrantes no puede ser menor que el equipo actual.");
-        i.FechaUltimaModificacion = DateTimeOffset.UtcNow;
-        i.Competencias = await Competencias(ids);
-        ActualizarTextos(i.Etiquetas, etiquetas, x => x.Posicion, (x, t) => x.Texto = t,
-            (n, t) => new IniciativaEtiqueta { Posicion = n, Texto = t });
-        if (key is null) db.Iniciativas.Add(i);
+        var datos = ValidarIniciativa(j);
+        if (key is null)
+        {
+            var entrada = new CrearIniciativaDto(datos);
+            await AplicarIniciativa(i, entrada.Datos);
+            db.Iniciativas.Add(i);
+        }
+        else
+        {
+            var entrada = new ActualizarIniciativaDto(datos);
+            await AplicarIniciativa(i, entrada.Datos);
+        }
         await db.SaveChangesAsync();
         await tx.CommitAsync();
-        return Results.Json(IniciativaEscrita(i), statusCode: key is null ? 201 : 200);
+        return Resultado.Json(IniciativaCompleta(i, null), statusCode: key is null ? 201 : 200);
     }
 
-    public async Task<IResult> Publicar(string id)
+    public async Task<Resultado> Publicar(string id)
     {
         var sesion = (await Autenticar())!;
         var key = ValidarId(id);
@@ -123,10 +141,10 @@ sealed partial class Contrato
         i.FechaPublicacion = i.FechaUltimaModificacion = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync();
         await tx.CommitAsync();
-        return Results.Ok(IniciativaEscrita(i));
+        return Resultado.Ok(IniciativaCompleta(i, null));
     }
 
-    public async Task<IResult> EliminarIniciativa(string id)
+    public async Task<Resultado> EliminarIniciativa(string id)
     {
         var sesion = (await Autenticar())!;
         var key = ValidarId(id);
@@ -142,6 +160,6 @@ sealed partial class Contrato
         else db.Iniciativas.Remove(i);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
-        return archivar ? Results.Ok(IniciativaEscrita(i)) : Results.NoContent();
+        return archivar ? Resultado.Ok(IniciativaCompleta(i, null)) : Resultado.NoContent();
     }
 }

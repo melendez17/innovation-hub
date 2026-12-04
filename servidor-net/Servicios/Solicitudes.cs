@@ -9,20 +9,15 @@ sealed partial class Contrato
     private IQueryable<Solicitud> Solicitudes() => db.Solicitudes.Include(s => s.Iniciativa)
         .Include(s => s.Competencia).Include(s => s.Solicitante).ThenInclude(u => u.Competencias).AsSplitQuery();
 
-    private static object SolicitudJson(Solicitud s) => new
-    {
-        _id = s.PublicId, iniciativaId = s.Iniciativa.PublicId, solicitanteId = s.Solicitante.PublicId,
-        iniciativa = new { _id = s.Iniciativa.PublicId, titulo = s.Iniciativa.Titulo },
-        solicitante = new
-        {
-            _id = s.Solicitante.PublicId, nombre = s.Solicitante.Nombre, apellido1 = s.Solicitante.Apellido1,
-            apellido2 = s.Solicitante.Apellido2, carrera = s.Solicitante.Carrera, tipo = s.Solicitante.Tipo,
-            competencias = CompetenciasJson(s.Solicitante.Competencias)
-        },
-        mensaje = s.Mensaje, competenciaId = s.Competencia.PublicId, competencia = CompetenciaJson(s.Competencia),
-        rol = s.Rol, disponibilidad = s.Disponibilidad, fechaSolicitud = s.FechaSolicitud, estado = s.Estado,
-        respuesta = s.FechaDecision.HasValue ? new { decision = s.Estado, comentario = s.ComentarioRespuesta, fechaDecision = s.FechaDecision } : null
-    };
+    private static SolicitudDto SolicitudJson(Solicitud s) => new(
+        s.PublicId, s.Iniciativa.PublicId, s.Solicitante.PublicId,
+        new IniciativaSolicitudDto(s.Iniciativa.PublicId, s.Iniciativa.Titulo),
+        new SolicitanteDto(s.Solicitante.PublicId, s.Solicitante.Nombre, s.Solicitante.Apellido1,
+            s.Solicitante.Apellido2, s.Solicitante.Carrera, s.Solicitante.Tipo,
+            CompetenciasJson(s.Solicitante.Competencias)),
+        s.Mensaje, s.Competencia.PublicId, CompetenciaJson(s.Competencia), s.Rol, s.Disponibilidad,
+        s.FechaSolicitud, s.Estado, s.FechaDecision is { } fecha
+            ? new RespuestaSolicitudDto(s.Estado, s.ComentarioRespuesta, fecha) : null);
 
     private DateTimeOffset? FechaFiltro(string campo)
     {
@@ -35,7 +30,7 @@ sealed partial class Contrato
         throw Datos("Las fechas deben ser días válidos o fechas ISO en UTC.");
     }
 
-    public async Task<IResult> ListarSolicitudes(string? iniciativaId)
+    public async Task<Resultado> ListarSolicitudes(string? iniciativaId)
     {
         var sesion = (await Autenticar())!;
         string[] filtros = ["estado", "competenciaId", "rol", "desde", "hasta"];
@@ -76,10 +71,10 @@ sealed partial class Contrato
         var orden = p.Sort == "fechaSolicitud" ? q.OrderBy(s => s.FechaSolicitud) : q.OrderByDescending(s => s.FechaSolicitud);
         var items = await orden.ThenBy(s => s.PublicId).Skip(p.Salto).Take(p.Size).ToListAsync();
         NoStore();
-        return Results.Ok(Pagina(items.Select(SolicitudJson).ToArray(), total, p));
+        return Resultado.Ok(Pagina(items.Select(x => (object)SolicitudJson(x)).ToArray(), total, p));
     }
 
-    public async Task<IResult> VerSolicitud(string id)
+    public async Task<Resultado> VerSolicitud(string id)
     {
         var sesion = (await Autenticar())!;
         var key = ValidarId(id);
@@ -88,23 +83,32 @@ sealed partial class Contrato
         if (s.SolicitanteId != sesion.UsuarioId && s.Iniciativa.PropietarioId != sesion.UsuarioId)
             throw Prohibido("No tiene permiso para consultar esta solicitud.");
         NoStore();
-        return Results.Ok(SolicitudJson(s));
+        return Resultado.Ok(SolicitudJson(s));
     }
 
-    private async Task DatosSolicitud(Solicitud s)
+    private static (string Competencia, string Mensaje, string Rol, string Disponibilidad)
+        ValidarSolicitud(System.Text.Json.JsonElement j)
     {
-        var j = await Cuerpo();
         var e = new Dictionary<string, string>();
         var comp = Texto(j, "competenciaId");
         if (!IdValido(comp)) e["competenciaId"] = "Seleccione una competencia válida.";
-        s.Mensaje = Requerido(j, "mensaje", e);
-        s.Rol = Requerido(j, "rol", e);
-        s.Disponibilidad = Requerido(j, "disponibilidad", e);
+        var mensaje = Requerido(j, "mensaje", e);
+        var rol = Requerido(j, "rol", e);
+        var disponibilidad = Requerido(j, "disponibilidad", e);
         Revisar(e);
-        s.Competencia = (await Competencias([comp!.ToLowerInvariant()], "competenciaId")).Single();
+        return (comp!.ToLowerInvariant(), mensaje, rol, disponibilidad);
     }
 
-    public async Task<IResult> CrearSolicitud(string id)
+    private async Task AplicarSolicitud(Solicitud s, string competenciaId, string mensaje,
+        string rol, string disponibilidad)
+    {
+        s.Competencia = (await Competencias([competenciaId], "competenciaId")).Single();
+        s.Mensaje = mensaje;
+        s.Rol = rol;
+        s.Disponibilidad = disponibilidad;
+    }
+
+    public async Task<Resultado> CrearSolicitud(string id)
     {
         var sesion = (await Autenticar())!;
         var key = ValidarId(id);
@@ -116,16 +120,18 @@ sealed partial class Contrato
         if (Integra(i, sesion.UsuarioId)) throw Conflicto("Ya forma parte del equipo de esta iniciativa.");
         var u = await Usuarios().SingleAsync(x => x.Id == sesion.UsuarioId);
         var s = new Solicitud { Iniciativa = i, Solicitante = u };
-        await DatosSolicitud(s);
+        var datos = ValidarSolicitud(await Cuerpo());
+        var entrada = new CrearSolicitudDto(datos.Competencia, datos.Mensaje, datos.Rol, datos.Disponibilidad);
+        await AplicarSolicitud(s, entrada.CompetenciaId, entrada.Mensaje, entrada.Rol, entrada.Disponibilidad);
         db.Solicitudes.Add(s);
         try { await db.SaveChangesAsync(); }
         catch (DbUpdateException e) when (e.InnerException is SqlException { Number: 2601 or 2627 })
         { throw Conflicto("Ya tiene una solicitud pendiente para esta iniciativa."); }
         await tx.CommitAsync();
-        return Results.Json(SolicitudJson(s), statusCode: 201);
+        return Resultado.Json(SolicitudJson(s), statusCode: 201);
     }
 
-    public async Task<IResult> CambiarSolicitud(string id, string accion)
+    public async Task<Resultado> CambiarSolicitud(string id, string accion)
     {
         var sesion = (await Autenticar())!;
         var key = ValidarId(id);
@@ -134,9 +140,11 @@ sealed partial class Contrato
         {
             var e = new Dictionary<string, string>();
             var j = await Cuerpo();
-            decision = Opcion(j, "decision", e, ["Aceptada", "Rechazada"]);
-            comentario = Opcional(j, "comentario", e);
+            var entrada = new ResolverSolicitudDto(Opcion(j, "decision", e, ["Aceptada", "Rechazada"]),
+                Opcional(j, "comentario", e));
             Revisar(e);
+            decision = entrada.Decision;
+            comentario = entrada.Comentario;
         }
         await using var tx = await Escribir();
         var s = await Solicitudes().SingleOrDefaultAsync(x => x.PublicId == key)
@@ -175,12 +183,17 @@ sealed partial class Contrato
             var verbo = accion == "editar" ? "modificar" : "cancelar";
             if (s.SolicitanteId != sesion.UsuarioId) throw Prohibido($"Solo el solicitante puede {verbo} esta solicitud.");
             if (s.Estado != "Pendiente") throw Conflicto($"Solo puede {verbo} solicitudes pendientes.");
-            if (accion == "editar") await DatosSolicitud(s);
+            if (accion == "editar")
+            {
+                var datos = ValidarSolicitud(await Cuerpo());
+                var entrada = new ActualizarSolicitudDto(datos.Competencia, datos.Mensaje, datos.Rol, datos.Disponibilidad);
+                await AplicarSolicitud(s, entrada.CompetenciaId, entrada.Mensaje, entrada.Rol, entrada.Disponibilidad);
+            }
             else s.Estado = "Cancelada";
         }
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         NoStore();
-        return Results.Ok(SolicitudJson(s));
+        return Resultado.Ok(SolicitudJson(s));
     }
 }

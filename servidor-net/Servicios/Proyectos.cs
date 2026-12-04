@@ -25,7 +25,7 @@ sealed partial class Contrato
         }).ToArray();
     }
 
-    public async Task<IResult> ListarMiembros(string id)
+    public async Task<Resultado> ListarMiembros(string id)
     {
         var uid = (await Autenticar(false))?.UsuarioId;
         var key = ValidarId(id);
@@ -33,10 +33,10 @@ sealed partial class Contrato
             ?? throw Ausente("La iniciativa no existe o no tiene acceso.");
         if (i.Visibilidad == "Restringida" && !Integra(i, uid)) throw Prohibido("No tiene acceso al equipo de esta iniciativa.");
         NoStore();
-        return Results.Ok(await MiembrosJson(i));
+        return Resultado.Ok(await MiembrosJson(i));
     }
 
-    public async Task<IResult> Retirar(string id, string usuarioId)
+    public async Task<Resultado> Retirar(string id, string usuarioId)
     {
         var sesion = (await Autenticar())!;
         var key = ValidarId(id);
@@ -58,7 +58,7 @@ sealed partial class Contrato
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         NoStore();
-        return Results.Ok(new { _id = m.PublicId, iniciativaId = i.PublicId, usuarioId = m.Usuario.PublicId,
+        return Resultado.Ok(new { _id = m.PublicId, iniciativaId = i.PublicId, usuarioId = m.Usuario.PublicId,
             rol = m.Rol, fechaIncorporacion = m.FechaIncorporacion, estadoParticipacion = m.EstadoParticipacion,
             fechaRetiro = m.FechaRetiro, motivoRetiro = m.MotivoRetiro });
     }
@@ -83,7 +83,7 @@ sealed partial class Contrato
     private IQueryable<Iniciativa> IniciativasConProyecto() => Iniciativas().Include(i => i.Proyecto!.Tecnologias)
         .Where(i => i.Proyecto != null);
 
-    public async Task<IResult> VerProyecto(string id)
+    public async Task<Resultado> VerProyecto(string id)
     {
         var uid = (await Autenticar(false))?.UsuarioId;
         var key = ValidarId(id);
@@ -91,10 +91,10 @@ sealed partial class Contrato
         var i = await Visibles(IniciativasConProyecto().AsNoTracking(), uid).SingleOrDefaultAsync(x => x.Proyecto!.PublicId == key)
             ?? throw Ausente("El proyecto no existe o no tiene acceso.", "NO_ENCONTRADO");
         NoStore();
-        return Results.Ok(await ProyectoJson(i, i.Proyecto!, uid));
+        return Resultado.Ok(await ProyectoJson(i, i.Proyecto!, uid));
     }
 
-    public async Task<IResult> ListarProyectos()
+    public async Task<Resultado> ListarProyectos()
     {
         var uid = (await Autenticar(false))?.UsuarioId;
         var p = Paginacion(["ambito"], ["fechaCreacion"], "-fechaCreacion");
@@ -115,7 +115,7 @@ sealed partial class Contrato
         var items = new List<object>();
         foreach (var i in rows) items.Add(await ProyectoJson(i, i.Proyecto!, uid));
         NoStore();
-        return Results.Ok(Pagina(items.ToArray(), total, p));
+        return Resultado.Ok(Pagina(items.ToArray(), total, p));
     }
 
     private static bool FechaCivil(string? value, out DateOnly date) =>
@@ -123,7 +123,7 @@ sealed partial class Contrato
     private static bool GitHubUrl(string value) => Regex.IsMatch(value, @"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
         && Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).Length == 2;
 
-    public async Task<IResult> CrearProyecto(string id)
+    public async Task<Resultado> CrearProyecto(string id)
     {
         var sesion = (await Autenticar())!;
         var key = ValidarId(id);
@@ -158,6 +158,6 @@ sealed partial class Contrato
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         Http.Response.Headers.Location = $"/api/proyectos/{proyecto.PublicId}";
-        return Results.Json(await ProyectoJson(i, proyecto, sesion.UsuarioId), statusCode: 201);
+        return Resultado.Json(await ProyectoJson(i, proyecto, sesion.UsuarioId), statusCode: 201);
     }
 }

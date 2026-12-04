@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
@@ -13,7 +12,6 @@ sealed partial class Contrato
     private static readonly PasswordHasher<Usuario> Passwords = new();
     private static readonly string HashFicticio = Passwords.HashPassword(new Usuario(), Guid.NewGuid().ToString());
 
-    private static string HashToken(string token) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
     private static ErrorApi SinSesion(string mensaje = "Debe iniciar sesión.") => new(401, "NO_AUTENTICADO", mensaje, new { });
 
     private async Task<Sesion?> Autenticar(bool requerida = true)
@@ -22,7 +20,7 @@ sealed partial class Contrato
             return requerida ? throw SinSesion() : null;
         var match = Regex.Match(header.ToString(), @"^Bearer ([A-Za-z0-9_-]{43})$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         if (!match.Success) throw SinSesion();
-        var hash = HashToken(match.Groups[1].Value);
+        var hash = claveSesion.Hash(match.Groups[1].Value);
         var ahora = DateTimeOffset.UtcNow;
         var sesion = await db.Sesiones.Include(x => x.Usuario).SingleOrDefaultAsync(x => x.TokenHash == hash && x.ExpiresAt > ahora);
         if (sesion is null || sesion.Usuario.Estado != "Activa") throw SinSesion("La sesión no está disponible. Inicie sesión otra vez.");
@@ -53,28 +51,29 @@ sealed partial class Contrato
         return json;
     }
 
-    public async Task<IResult> IniciarSesion()
+    public async Task<Resultado> IniciarSesion()
     {
         var datos = await Cuerpo();
         var email = Texto(datos, "email")?.Trim().ToLowerInvariant();
         var password = Texto(datos, "password");
         if (email is null || !EmailValido(email) || password is null || password.Length is < 1 or > 128)
             throw Datos("Envíe un correo y contraseña válidos.");
-        var u = await Usuarios().SingleOrDefaultAsync(x => x.Email == email);
-        var coincide = Passwords.VerifyHashedPassword(u ?? new Usuario(), u?.PasswordHash ?? HashFicticio, password);
+        var credenciales = new CredencialesDto(email, password);
+        var u = await Usuarios().SingleOrDefaultAsync(x => x.Email == credenciales.Email);
+        var coincide = Passwords.VerifyHashedPassword(u ?? new Usuario(), u?.PasswordHash ?? HashFicticio, credenciales.Password);
         if (coincide == PasswordVerificationResult.Failed || u is null || u.Estado != "Activa")
             throw new ErrorApi(401, "CREDENCIALES_INVALIDAS", "Correo o contraseña incorrectos.", new { });
         var token = Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
         var ahora = DateTimeOffset.UtcNow;
         var expiresAt = ahora.AddHours(8);
         await db.Sesiones.Where(s => s.ExpiresAt <= ahora).ExecuteDeleteAsync();
-        db.Sesiones.Add(new Sesion { Usuario = u, TokenHash = HashToken(token), ExpiresAt = expiresAt });
+        db.Sesiones.Add(new Sesion { Usuario = u, TokenHash = claveSesion.Hash(token), ExpiresAt = expiresAt });
         await db.SaveChangesAsync();
         NoStore();
-        return Results.Ok(new { token, expiresAt, usuario = Perfil(u, true, false) });
+        return Resultado.Ok(new SesionDto(token, expiresAt, Perfil(u, true, false)));
     }
 
-    public async Task<IResult> SesionActual(bool cerrar)
+    public async Task<Resultado> SesionActual(bool cerrar)
     {
         var sesion = (await Autenticar())!;
         NoStore();
@@ -82,23 +81,23 @@ sealed partial class Contrato
         {
             db.Sesiones.Remove(sesion);
             await db.SaveChangesAsync();
-            return Results.NoContent();
+            return Resultado.NoContent();
         }
         var usuario = await Usuarios().SingleAsync(x => x.Id == sesion.UsuarioId);
-        return Results.Ok(new { expiresAt = sesion.ExpiresAt, usuario = Perfil(usuario, true, false) });
+        return Resultado.Ok(new SesionActualDto(sesion.ExpiresAt, Perfil(usuario, true, false)));
     }
 
-    public async Task<IResult> VerUsuario(string? id)
+    public async Task<Resultado> VerUsuario(string? id)
     {
         var sesion = (await Autenticar())!;
         var key = id is null ? sesion.Usuario.PublicId : ValidarId(id);
         var usuario = await Usuarios().AsNoTracking().SingleOrDefaultAsync(u => u.PublicId == key && u.Estado == "Activa")
             ?? throw new ErrorApi(404, "NO_ENCONTRADO", "El usuario no existe.", new { });
         NoStore();
-        return Results.Ok(Perfil(usuario, id is null));
+        return Resultado.Ok(Perfil(usuario, id is null));
     }
 
-    public async Task<IResult> ListarUsuarios()
+    public async Task<Resultado> ListarUsuarios()
     {
         await Autenticar();
         var p = Paginacion(["q", "competenciaId", "carrera", "disponibilidad"], ["nombre", "apellido1"], "nombre");
@@ -121,13 +120,13 @@ sealed partial class Contrato
             _ => q.OrderBy(x => x.Nombre)
         };
         var items = await orden.ThenBy(x => x.PublicId).Skip(p.Salto).Take(p.Size).ToListAsync();
-        return Results.Ok(Pagina(items.Select(x => Perfil(x, false)).ToArray(), total, p));
+        return Resultado.Ok(Pagina(items.Select(x => Perfil(x, false)).ToArray(), total, p));
     }
 
     private static bool EmailValido(string s) => s.Length <= 254 && Regex.IsMatch(s, @"^[^\s@]+@[^\s@]+\.[^\s@]+$");
     private static bool WebUrl(string text) => Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https";
 
-    public async Task<IResult> GuardarUsuario(bool nuevo)
+    public async Task<Resultado> GuardarUsuario(bool nuevo)
     {
         var sesion = nuevo ? null : await Autenticar();
         var j = await Cuerpo();
@@ -147,15 +146,17 @@ sealed partial class Contrato
             var tipo = Opcion(j, "tipo", e, TiposUsuario);
             if (Campo(j, "aceptaTerminos").ValueKind != System.Text.Json.JsonValueKind.True) e["aceptaTerminos"] = "Debe aceptar los términos de utilización.";
             Revisar(e);
-            var usuario = new Usuario { Nombre = nombre, Apellido1 = apellido1, Apellido2 = apellido2, Carrera = carrera, Email = email, Tipo = tipo };
-            usuario.PasswordHash = Passwords.HashPassword(usuario, password);
+            var entrada = new RegistroDto(nombre, apellido1, apellido2, carrera, email, password, tipo);
+            var usuario = new Usuario { Nombre = entrada.Nombre, Apellido1 = entrada.Apellido1,
+                Apellido2 = entrada.Apellido2, Carrera = entrada.Carrera, Email = entrada.Email, Tipo = entrada.Tipo };
+            usuario.PasswordHash = Passwords.HashPassword(usuario, entrada.Password);
             db.Usuarios.Add(usuario);
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
             {
                 throw new ErrorApi(409, "CONFLICTO", "Este correo electrónico ya está registrado.", new { email = "Utilice otro correo electrónico." });
             }
-            return Results.Json(Perfil(usuario, true, false), statusCode: 201);
+            return Resultado.Json(Perfil(usuario, true, false), statusCode: 201);
         }
         var descripcion = Opcional(j, "descripcionPersonal", e);
         var disponibilidad = Opcional(j, "disponibilidad", e);
@@ -174,7 +175,7 @@ sealed partial class Contrato
             (n, t) => new UsuarioInteres { Posicion = n, Texto = t });
         await db.SaveChangesAsync();
         NoStore();
-        return Results.Ok(Perfil(u, true));
+        return Resultado.Ok(Perfil(u, true));
     }
 
     private static void ActualizarTextos<T>(List<T> actuales, string[] nuevos, Func<T, int> posicion,

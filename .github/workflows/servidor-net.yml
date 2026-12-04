@@ -31,6 +31,9 @@ jobs:
         run: |
           password="Dev!$(openssl rand -hex 20)"
           echo "::add-mask::$password"
+          session_key="$(openssl rand -hex 32)"
+          echo "::add-mask::$session_key"
+          echo "Sesion__Clave=$session_key" >> "$GITHUB_ENV"
           echo "ConnectionStrings__InnovationHub=Server=127.0.0.1,1433;Database=InnovationHubCI;User Id=sa;Password=$password;TrustServerCertificate=True" >> "$GITHUB_ENV"
           docker run --detach --name innovation-sql --publish 127.0.0.1:1433:1433             --env ACCEPT_EULA=Y --env MSSQL_PID=Developer --env MSSQL_SA_PASSWORD="$password"             mcr.microsoft.com/mssql/server:2022-latest
           for attempt in {1..30}; do

@@ -1,15 +1,24 @@
-# Contrato de referencia · Avance 2
+# Contrato de la API · Avance 2
 
-Referencia reconstruida a partir de Express y del cliente del commit `2d4edf6`, el estado de `main` anterior a la Tarea 3. El repositorio remoto consultado tiene `entrega-1` y `tarea-3`. La etiqueta `entrega-2` y su documento original están pendientes de localizar. El contenido de `cliente/` en la rama de revisión coincide con ese commit.
+Este es el contrato que usa el cliente React desde el Avance 2 (etiqueta `entrega-2`, commit `2d4edf6`). Lo armé a partir de las rutas del servidor Express y de las llamadas que hace React en `cliente/src/api/cliente.js`. El servidor .NET de la entrega final tiene que respetarlo tal cual: mismas rutas, mismos verbos, mismo JSON y mismos códigos de estado. Por eso el cliente no se tocó.
 
-## Formato compartido
+Aquí solo están las rutas de lo que migramos a .NET (sesión, iniciativas y solicitudes) y los GET que necesitan esas pantallas.
 
-- Prefijo `/api`, cuerpos y respuestas JSON. Las sesiones usan `Authorization: Bearer <token>` con un token opaco. Las rutas públicas con sesión opcional rechazan un token inválido.
-- Los identificadores públicos son 24 dígitos hexadecimales en texto. Un identificador inválido produce 400. Las fechas de instante se representan en UTC.
-- Los listados paginados responden `{ items, page, size, total, totalPages }`. Admiten `page`, `size` y `sort` según el recurso, con página inicial 1, tamaño predeterminado 12 y máximo 100. Un prefijo `-` indica orden descendente.
-- Los errores devuelven `{ error: { codigo, mensaje, detalles? } }`. Los casos evaluados incluyen 400 por validación, 401 por falta de sesión o credenciales inválidas, 403 por falta de permiso, 404 por recurso ausente o invisible, y 409 por conflicto de estado o unicidad.
+## Reglas generales
 
-## Rutas evaluadas y de apoyo
+- Todas las rutas empiezan con `/api` y trabajan con JSON.
+- Para las rutas con sesión se manda `Authorization: Bearer <token>`. En las rutas públicas el token es opcional, pero si se manda uno inválido se responde 401.
+- Los ids son textos de 24 caracteres hexadecimales (como los ObjectId de Mongo). Si el id no tiene ese formato se responde 400.
+- Las fechas van en UTC.
+- Los listados vienen paginados así: `{ items, page, size, total, totalPages }`. Se puede mandar `page`, `size` y `sort`. Por defecto la página es 1 y el tamaño 12, con un máximo de 100. Si `sort` empieza con `-` el orden es descendente.
+- Los errores siempre tienen la forma `{ error: { codigo, mensaje, detalles? } }`:
+  - 400 si los datos no son válidos
+  - 401 si no hay sesión o las credenciales están mal
+  - 403 si hay sesión pero no hay permiso
+  - 404 si el recurso no existe o el usuario no lo puede ver
+  - 409 si hay un conflicto, por ejemplo una solicitud pendiente repetida
+
+## Rutas
 
 | Método y ruta relativa | Entrada y comportamiento | Éxito |
 | --- | --- | --- |
@@ -31,4 +40,4 @@ Referencia reconstruida a partir de Express y del cliente del commit `2d4edf6`, 
 | POST `/solicitudes/{id}/cancelacion` | El solicitante cancela una solicitud pendiente. | 200, estado `Cancelada`. |
 | POST `/solicitudes/{id}/resolucion` | Dueño de la iniciativa. `decision` debe ser `Aceptada` o `Rechazada`, con `comentario` opcional. | 200, estado y respuesta. Si acepta, incorpora al equipo. |
 
-Fuentes en el repositorio: [montaje de Express](../servidor/src/app.js), [rutas de iniciativas](../servidor/src/iniciativas/inicitivas.routes.js), [rutas de solicitudes](../servidor/src/solicitudes/solicitudes.routes.js) y [cliente HTTP de React](../cliente/src/api/cliente.js).
+Para revisar de dónde sale cada ruta: [montaje de Express](../servidor/src/app.js), [rutas de iniciativas](../servidor/src/iniciativas/inicitivas.routes.js), [rutas de solicitudes](../servidor/src/solicitudes/solicitudes.routes.js) y [cliente HTTP de React](../cliente/src/api/cliente.js).

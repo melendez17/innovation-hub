@@ -114,7 +114,7 @@ Ambos servidores pueden consultar una iniciativa con sus competencias. En Expres
 
 ```javascript
 $lookup: {
-  from: 'competencias', // Asegúrate de que este sea el nombre exacto de la colección de competencias
+  from: 'competencias',
   localField: 'competencias',
   foreignField: '_id',
   as: 'competenciasDetalle'

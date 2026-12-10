@@ -11,11 +11,11 @@ export async function crearPasswordHash(password) {
     p: 1,
     maxmem: 64 * 1024 * 1024,
   })
-  // Conserva algoritmo, parámetros y sal para comprobarlo en el futuro login.
+  // Guardamos la sal junto al hash para poder comparar en el login
   return `scrypt$32768$8$1$${salt}$${hash.toString('hex')}`
 }
 
-// Hash ficticio: mantiene el trabajo de scrypt cuando el correo no existe.
+// Si el correo no existe igual comparamos contra este hash, así la respuesta tarda lo mismo
 const HASH_FICTICIO = `scrypt$32768$8$1$${'0'.repeat(32)}$${'0'.repeat(128)}`
 
 export async function verificarPassword(password, passwordHash) {

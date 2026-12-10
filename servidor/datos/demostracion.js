@@ -1,4 +1,4 @@
-// Datos ficticios para probar los avances 1 y 2. No representan personas reales.
+// Datos inventados para probar la app
 export const competencias = [
   'Programación web', 'Diseño de interfaces', 'Bases de datos',
   'Análisis de requisitos', 'Pruebas de software', 'Gestión de proyectos',

@@ -4,7 +4,7 @@ import { obtenerDb } from '../config/db.js'
 const coleccion = () => obtenerDb().collection('iniciativas')
 
 const CON_DETALLES = [
-  // 1. Relación con el propietario
+  // Aquí traemos los datos del dueño de la iniciativa
   {
     $lookup: {
       from: 'usuarios',
@@ -15,7 +15,7 @@ const CON_DETALLES = [
   },
   { $unwind: '$propietario' },
 
-  // 2. Relación con los miembros
+  // Y aquí los miembros del equipo
   {
     $lookup: {
       from: 'usuarios',
@@ -25,17 +25,17 @@ const CON_DETALLES = [
     }
   },
 
-  // 3. Relación con las competencias (NUEVO)
+  // Las competencias las guardamos como ids, así que hay que buscarlas en su colección
   {
     $lookup: {
-      from: 'competencias', // Asegúrate de que este sea el nombre exacto de la colección de competencias
+      from: 'competencias',
       localField: 'competencias',
       foreignField: '_id',
       as: 'competenciasDetalle'
     }
   },
 
-  // 4. Proyección directa y limpia de campos
+  // Dejamos solo los campos que usa React
   {
     $project: {
       titulo: 1,
@@ -56,7 +56,6 @@ const CON_DETALLES = [
       proyectoId: 1,
       integrantesActuales: { $size: { $ifNull: ['$miembros', []] } },
       espaciosDisponibles: { $max: [0, { $subtract: ['$cantidadIntegrantes', { $size: { $ifNull: ['$miembros', []] } }] }] },
-      // Formatear propietario
       propietario: {
         _id: '$propietario._id',
         nombre: '$propietario.nombre',
@@ -64,7 +63,7 @@ const CON_DETALLES = [
         apellido2: { $ifNull: ['$propietario.apellido2', null] },
         email: '$propietario.email'
       },
-      // Formatear la lista de miembros desde el lookup temporal
+      // De cada miembro mandamos nombre y correo, nunca la contraseña
       miembros: {
         $map: {
           input: '$miembrosDetalle',
@@ -78,7 +77,6 @@ const CON_DETALLES = [
           }
         }
       },
-      // Formatear la lista de competencias con _id y nombre (NUEVO)
       competencias: {
         $map: {
           input: '$competenciasDetalle',
@@ -248,7 +246,7 @@ export async function eliminar(id, propietarioId, miembros){
   const resultado = await coleccion().deleteOne({
     _id: new ObjectId(id),
     propietarioId: new ObjectId(propietarioId),
-    // Si cambió el equipo mientras se comprobaban las relaciones, no borrar.
+    // Si alguien entró al equipo mientras revisábamos, mejor no borramos
     miembros,
     proyectoId: null,
     estado: { $ne: 'Archivada' },

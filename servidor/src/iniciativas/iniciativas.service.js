@@ -12,7 +12,7 @@ function aplicarVisibilidad(iniciativa, usuarioId) {
     miembro => miembro._id.toString() === usuarioId.toString()
   )
   if (iniciativa.visibilidad === 'Restringida' && !esPropietario && !esMiembro) {
-    // Lista explícita: no enviar descripción, problema ni datos del equipo.
+    // Para las restringidas solo mostramos lo básico
     return {
       _id: iniciativa._id,
       titulo: iniciativa.titulo,
@@ -56,7 +56,7 @@ export async function listar(usuarioId, query = {}) {
     if (!catalogo.includes(query[campo])) {
       throw new HttpError(400, 'DATOS_INVALIDOS', `El valor de ${campo} no es válido.`, {})
     }
-    // Permite consultar las mayúsculas antiguas sin modificar los datos existentes.
+    // Algunos datos viejos quedaron con otras mayúsculas, con esto los encontramos igual
     condiciones.push({ [campo]: campo === 'categoria' ?
       (query[campo] === 'Otro' ? /^Otros?$/i : buscarTexto(query[campo], true)) : query[campo] })
   }
@@ -69,7 +69,7 @@ export async function listar(usuarioId, query = {}) {
   const accesoCompleto = usuarioObjectId ? { $or: [
     { visibilidad: { $ne: 'Restringida' } }, { propietarioId: usuarioObjectId }, { miembros: usuarioObjectId },
   ] } : { visibilidad: { $ne: 'Restringida' } }
-  // No permitir deducir campos ocultos de una restringida mediante filtros.
+  // Con estos filtros alguien podría adivinar datos de una iniciativa restringida, por eso los limitamos
   if (query.estado !== undefined || query.propietarioId !== undefined || query.conEspacios !== undefined) {
     condiciones.push(accesoCompleto)
   }
@@ -91,7 +91,7 @@ export async function listar(usuarioId, query = {}) {
 }
 
 function datosEditables(datos) {
-  // Solo estos campos pueden escribirse; no copiar directamente todo el cuerpo.
+  // Solo dejamos guardar estos campos, no todo lo que venga en el body
   return {
     titulo: datos.titulo.trim(),
     tipo: datos.tipo,

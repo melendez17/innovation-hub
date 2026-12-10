@@ -243,13 +243,12 @@ document.addEventListener('click', function (event) {
     const triggerTipos = document.querySelector('[data-bs-target="#tipos"]');
     const triggerCompetencias = document.querySelector('[data-bs-target="#competencias"]');
 
-    // Check if the collapse is currently open
+    // Cerrar el menú si se hace clic afuera
     const estaFiltrosAbierto = listaFiltros.classList.contains('show');
     const estaCategoriasAbierto = listaCategorias.classList.contains('show');
     const estaTiposAbierto = listaTipos.classList.contains('show');
     const estaCompetenciasAbierto = listaCompetencias.classList.contains('show');
 
-    // If open, and the click was outside both the menu and the toggle button, close it
     if (estaFiltrosAbierto && !listaFiltros.contains(event.target) && !triggerFiltros.contains(event.target)) {
         const bsCollapse = bootstrap.Collapse.getOrCreateInstance(listaFiltros);
         bsCollapse.hide();

@@ -112,11 +112,9 @@ document.addEventListener('click', function (event) {
     const triggerOpciones = document.querySelector('[data-bs-target="#opciones"]');
 
     
-    // Check if the collapse is currently open
+    // Cerrar el menú si se hace clic afuera
     const estaOpcionesAbierto = opciones.classList.contains('show');
 
-    
-    // If open, and the click was outside both the menu and the toggle button, close it
     if (estaOpcionesAbierto && !opciones.contains(event.target) && !triggerOpciones.contains(event.target)) {
         const bsCollapse = bootstrap.Collapse.getOrCreateInstance(opciones);
         bsCollapse.hide();
@@ -142,7 +140,6 @@ btnEliminar.addEventListener("click", () => {
 // Evento para redirigir a editar-iniciativa.html
 if (btnEditar) {
     btnEditar.addEventListener("click", () => {
-        // Asegúrate de que idIniciativa o la variable del ID actual esté disponible
         const idActual = localStorage.getItem("idIniciativa");
         localStorage.setItem("idIniciativa", idActual); 
         window.location.href = "./editar-iniciativa.html";

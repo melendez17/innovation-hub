@@ -27,7 +27,7 @@ export function pagina(items, total, opciones) {
   return { items, page: opciones.page, size: opciones.size, total, totalPages: Math.ceil(total / opciones.size) }
 }
 
-// Buscar texto literal, sin interpretar caracteres especiales como expresiones regulares.
+// Escapamos los caracteres especiales para que la búsqueda no se rompa con un * o un (
 export function buscarTexto(texto, exacto = false) {
   if (texto.trim().length > 200) {
     throw new HttpError(400, 'DATOS_INVALIDOS', 'El texto de búsqueda es demasiado largo.', {})

@@ -69,6 +69,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Redirección con id
   window.verDetalle = (id) => {
     localStorage.setItem('idIniciativa', id);
-    window.location.href = 'paginas/detalle.html'; // Ajusta al nombre exacto de tu archivo
+    window.location.href = 'paginas/detalle.html';
   };
 });

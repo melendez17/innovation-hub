@@ -3,7 +3,7 @@ import { obtenerDb } from '../config/db.js'
 
 const coleccion = () => obtenerDb().collection('usuarios')
 
-// Lista explícita de campos públicos: nunca devolver credenciales, ni hashes.
+// Estos son los campos que podemos mostrar de un usuario, el hash nunca sale
 const CAMPOS_PERFIL = {
   nombre: 1, apellido1: 1, apellido2: 1, email: 1, tipo: 1, carrera: 1,
   fechaRegistro: 1, estado: 1, disponibilidad: 1, competencias: 1,
@@ -62,7 +62,7 @@ export async function modificarPerfil(id, datos) {
   return resultado.matchedCount === 1
 }
 
-// Uso interno de autenticación. Nunca devolver este documento desde un controlador.
+// Este solo lo usamos para el login, porque trae el hash
 export async function buscarParaLogin(email) {
   return coleccion().findOne(
     { email },

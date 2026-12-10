@@ -483,4 +483,10 @@ En definitiva, no significa que una tecnología sea necesariamente mejor que la 
 
 Lo importante es comprender cómo cada tecnología resuelve las mismas necesidades y qué responsabilidades asume cada parte de mi aplicación.
 
+### Qué gané y qué perdí
+
+Con SQL Server gané que la base me cuida los datos: no puedo guardar una solicitud con una competencia que no existe, no se repite una competencia en la misma iniciativa y el índice filtrado evita dos solicitudes pendientes iguales. En Express todo eso dependía de que no se me olvidara validarlo en el servicio. También gané que EF Core arma las consultas con las relaciones a partir del modelo, sin tener que escribir el pipeline del `$lookup` paso por paso.
+
+Lo que perdí fue flexibilidad. En MongoDB podía agregarle un campo nuevo a un documento y listo; ahora cualquier cambio en la estructura necesita una migración. Además, una iniciativa que en Mongo era un solo documento con sus arreglos, ahora está repartida en varias tablas (iniciativa, competencias, etiquetas, miembros), y para leerla completa hay que combinarlas.
+
 Referencias: `iniciativas.repository.js`, `Contrato.cs`, `HubDb.cs` e `IniciativaDtos.cs`.

@@ -19,7 +19,7 @@ export async function retirar(iniciativaId, usuarioId, fecha, motivo, session) {
     { iniciativaId: new ObjectId(iniciativaId), usuarioId: new ObjectId(usuarioId) },
     {
       $set: { estadoParticipacion: 'Retirado', fechaRetiro: fecha, motivoRetiro: motivo },
-      // Para integrantes antiguos sin datos de incorporación, no inventar rol ni fecha.
+      // Los integrantes viejos no tienen rol ni fecha, entonces van en null
       $setOnInsert: { rol: null, fechaIncorporacion: null },
     },
     { upsert: true, session }

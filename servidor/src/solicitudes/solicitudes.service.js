@@ -45,7 +45,7 @@ async function completarSolicitud(solicitud) {
   const competencia = await repositorio.buscarCompetencia(solicitud.competenciaId)
   const competencias = usuario ? await usuarios.buscarCompetencias(usuario.competencias ?? []) : []
 
-  // Mostrar solo los datos necesarios, sin incluir el perfil privado ni credenciales.
+  // Del solicitante solo mandamos lo que necesita ver el dueño de la iniciativa
   return {
     _id: solicitud._id,
     iniciativaId: solicitud.iniciativaId,

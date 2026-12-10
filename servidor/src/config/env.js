@@ -1,8 +1,5 @@
 // config/env.js
 // Lee la configuración de las variables de entorno y avisa si falta alguna.
-
-// config/env.js
-// Lee la configuración de las variables de entorno y avisa si falta alguna.
  
 const requeridas = ['MONGODB_URI', 'DB_NAME', 'CLIENT_ORIGIN']
  

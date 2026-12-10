@@ -4,7 +4,7 @@ import { conectar, desconectar, obtenerDb } from '../src/config/db.js'
 import { crearPasswordHash } from '../src/utils/password.js'
 import { competencias, usuarios, iniciativas, solicitudes } from './demostracion.js'
 
-// Identificadores estables: repetir la carga no duplica los ejemplos.
+// Usamos ids fijos para que si se corre dos veces no se dupliquen los datos
 const id = (coleccion, clave) => new ObjectId(createHash('sha256')
   .update(`innovation-hub-demostracion-v1:${coleccion}:${clave}`).digest('hex').slice(0, 24))
 const correo = clave => `${clave}@demo.innovation.test`
@@ -23,7 +23,7 @@ async function cargar() {
   const db = obtenerDb()
   const idsCompetencias = new Map()
   for (const nombre of competencias) {
-    // Si el catálogo ya contiene este nombre, reutiliza su identificador.
+    // Si la competencia ya existe usamos la que está
     const existente = await db.collection('competencias').findOne(
       { nombre }, { collation: { locale: 'es', strength: 2 } }
     )
@@ -31,7 +31,7 @@ async function cargar() {
     idsCompetencias.set(nombre, existente?._id || id('competencias', nombre))
   }
   if (!soloCompetencias) {
-    // Revisa los correos antes de insertar usuarios; no ocupa cuentas ajenas.
+    // Primero revisamos que los correos de prueba no existan ya
     for (const usuario of usuarios) {
       const existente = await db.collection('usuarios').findOne({ email: correo(usuario.clave) })
       if (existente && !existente._id.equals(id('usuarios', usuario.clave))) {
@@ -88,7 +88,7 @@ async function cargar() {
           objetivo: 'Desarrollar una primera versión que atienda la necesidad descrita por el equipo.',
           tecnologias: ['React', 'Express', 'MongoDB'], estado: 'Planificación',
           fechaInicio: antes(2).toISOString().slice(0, 10), fechaFinEstimada: null,
-          // Repositorio público de ejemplo: no representa el código de este proyecto ficticio.
+          // Un repo público cualquiera, solo para probar la consulta a GitHub
           repositorioUrl: iniciativa.clave === 'proyecto-publico' ? 'https://github.com/octocat/Hello-World' : null,
           fechaCreacion: antes(2), fechaUltimaModificacion: antes(2),
         })
@@ -116,7 +116,7 @@ async function cargar() {
 
 try { await cargar() } catch (error) {
   console.error('No se completó la carga. Revise la conexión y los datos; no se borró ninguna colección.')
-  // No imprimir errores de MongoDB: pueden incluir información de conexión.
+  // No imprimimos el error completo porque puede traer la cadena de conexión
   if (error.message.startsWith('El correo ficticio')) console.error(error.message)
   process.exitCode = 1
 } finally { await desconectar() }

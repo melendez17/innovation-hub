@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace InnovationHub;
 
+// El controlador no toca la base, solo llama al servicio y devuelve el código que corresponde
 [Controller]
 public sealed class IniciativasController : ControllerBase
 {

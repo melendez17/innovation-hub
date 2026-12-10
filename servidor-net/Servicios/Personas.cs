@@ -10,10 +10,12 @@ sealed partial class Contrato
 {
     private static readonly string[] TiposUsuario = ["Estudiante", "Docente", "Administrativo"];
     private static readonly PasswordHasher<Usuario> Passwords = new();
+    // Si el correo no existe comparamos contra este hash, así no se nota cuáles correos están registrados
     private static readonly string HashFicticio = Passwords.HashPassword(new Usuario(), Guid.NewGuid().ToString());
 
     private static ErrorApi SinSesion(string mensaje = "Debe iniciar sesión.") => new(401, "NO_AUTENTICADO", mensaje, new { });
 
+    // Revisamos el token Bearer; si no viene o ya venció respondemos 401
     private async Task<Sesion?> Autenticar(bool requerida = true)
     {
         if (!Http.Request.Headers.TryGetValue("Authorization", out var header))
@@ -148,6 +150,7 @@ sealed partial class Contrato
             var entrada = new RegistroDto(nombre, apellido1, apellido2, carrera, email, password, tipo);
             var usuario = new Usuario { Nombre = entrada.Nombre, Apellido1 = entrada.Apellido1,
                 Apellido2 = entrada.Apellido2, Carrera = entrada.Carrera, Email = entrada.Email, Tipo = entrada.Tipo };
+            // Nunca guardamos la contraseña, solo el hash
             usuario.PasswordHash = Passwords.HashPassword(usuario, entrada.Password);
             db.Usuarios.Add(usuario);
             try { await db.SaveChangesAsync(); }

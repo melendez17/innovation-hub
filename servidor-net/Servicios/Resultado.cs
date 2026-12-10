@@ -1,5 +1,6 @@
 namespace InnovationHub;
 
+// El servicio devuelve esto y el controlador lo traduce al código de estado
 public sealed record Resultado(int Estado, object? Datos)
 {
     internal static Resultado Ok(object datos) => new(200, datos);

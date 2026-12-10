@@ -36,6 +36,7 @@ class HubDb(DbContextOptions<HubDb> options) : DbContext(options)
             right => right.HasOne(x => x.Competencia).WithMany().HasForeignKey(x => x.CompetenciaId).OnDelete(DeleteBehavior.NoAction),
             left => left.HasOne(x => x.Usuario).WithMany().HasForeignKey(x => x.UsuarioId).OnDelete(DeleteBehavior.Cascade),
             join => join.HasKey(x => new { x.CompetenciaId, x.UsuarioId }));
+        // Iniciativa y Competencia es muchos a muchos, por eso la tabla intermedia IniciativaCompetencias
         model.Entity<Iniciativa>().HasMany(x => x.Competencias).WithMany().UsingEntity<IniciativaCompetencia>(
             right => right.HasOne(x => x.Competencia).WithMany().HasForeignKey(x => x.CompetenciaId).OnDelete(DeleteBehavior.NoAction),
             left => left.HasOne(x => x.Iniciativa).WithMany().HasForeignKey(x => x.IniciativaId).OnDelete(DeleteBehavior.Cascade),
@@ -47,6 +48,7 @@ class HubDb(DbContextOptions<HubDb> options) : DbContext(options)
         model.Entity<Solicitud>().HasOne(x => x.Iniciativa).WithMany().OnDelete(DeleteBehavior.NoAction);
         model.Entity<Solicitud>().HasOne(x => x.Solicitante).WithMany().OnDelete(DeleteBehavior.NoAction);
         model.Entity<Solicitud>().HasOne(x => x.Competencia).WithMany().OnDelete(DeleteBehavior.NoAction);
+        // Este índice evita que alguien tenga dos solicitudes pendientes en la misma iniciativa
         model.Entity<Solicitud>().HasIndex(x => new { x.IniciativaId, x.SolicitanteId }).IsUnique().HasFilter("[Estado] = N'Pendiente'");
         model.Entity<Proyecto>().HasOne(x => x.Iniciativa).WithOne(x => x.Proyecto).HasForeignKey<Proyecto>(x => x.IniciativaId).OnDelete(DeleteBehavior.NoAction);
         model.Entity<Proyecto>().HasOne(x => x.Propietario).WithMany().OnDelete(DeleteBehavior.NoAction);

@@ -3,6 +3,7 @@ using System.Text;
 
 namespace InnovationHub;
 
+// En la base no guardamos el token tal cual, guardamos su HMAC con la clave de User Secrets
 internal sealed class ClaveSesion(string? clave)
 {
     public string Hash(string token)

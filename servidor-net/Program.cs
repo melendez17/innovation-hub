@@ -5,19 +5,23 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+// La cadena de conexión y la clave del token vienen de User Secrets, no están en el repo
 var connection = builder.Configuration.GetConnectionString("InnovationHub") ??
     throw new InvalidOperationException("Configure ConnectionStrings:InnovationHub.");
 builder.Services.AddDbContext<HubDb>(options => options.UseSqlServer(connection));
 builder.Services.AddSingleton(new ClaveSesion(builder.Configuration["Sesion:Clave"]));
+// Un servicio por petición, igual que el DbContext
 builder.Services.AddScoped(sp => new Contrato(sp.GetRequiredService<HubDb>(),
     sp.GetRequiredService<IHttpContextAccessor>(), sp.GetRequiredService<ClaveSesion>()));
 builder.Services.AddControllers().AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new FechaJson()));
 builder.Services.AddHttpContextAccessor();
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new FechaJson()));
+// Solo dejamos entrar al cliente de React
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
     .WithOrigins(builder.Configuration["ClientOrigin"] ?? "http://localhost:5173")
     .AllowAnyHeader().AllowAnyMethod()));
 var app = builder.Build();
+// Con dotnet run -- --seed-demo cargamos los datos de prueba y salimos
 if (args.Contains("--seed-demo"))
 {
     await using var scope = app.Services.CreateAsyncScope();
@@ -25,6 +29,7 @@ if (args.Contains("--seed-demo"))
     return;
 }
 app.UseCors();
+// Aquí convertimos los errores al mismo formato { error: { codigo, mensaje } } que tenía Express
 app.Use(async (context, next) =>
 {
     try
@@ -55,6 +60,7 @@ app.Use(async (context, next) =>
         context.Response.StatusCode = 409;
         await context.Response.WriteAsJsonAsync(new { error = new { codigo = "CONFLICTO", mensaje = "Los datos cambiaron. Consulte su estado e intente otra vez.", detalles = new { } } });
     }
+    // Cualquier otro error lo dejamos en el log, al cliente no le mandamos el detalle
     catch (Exception e) when (!context.Response.HasStarted)
     {
         app.Logger.LogError(e, "Error interno de la API");
@@ -65,6 +71,7 @@ app.Use(async (context, next) =>
 app.MapControllers();
 app.Run();
 
+// Las fechas salen igual que en Express (ISO con milisegundos y Z) para que React no note la diferencia
 sealed class FechaJson : JsonConverter<DateTimeOffset>
 {
     public override DateTimeOffset Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) => reader.GetDateTimeOffset();

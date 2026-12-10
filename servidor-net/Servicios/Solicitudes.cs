@@ -20,6 +20,7 @@ sealed partial class Contrato
         s.FechaSolicitud, s.Estado, s.FechaDecision is { } fecha
             ? new RespuestaSolicitudDto(s.Estado, s.ComentarioRespuesta, fecha) : null);
 
+    // Con esta proyección EF arma el SELECT solo con las columnas del DTO
     private static readonly Expression<Func<Solicitud, SolicitudDto>> ProyectarSolicitud = s =>
         new SolicitudDto(s.PublicId, s.Iniciativa.PublicId, s.Solicitante.PublicId,
             new IniciativaSolicitudDto(s.Iniciativa.PublicId, s.Iniciativa.Titulo),
@@ -172,6 +173,7 @@ sealed partial class Contrato
         {
             if (s.Iniciativa.PropietarioId != sesion.UsuarioId) throw Prohibido("Solo el propietario puede resolver esta solicitud.");
             if (s.Estado != "Pendiente") throw Conflicto("Solo puede resolver solicitudes pendientes.");
+            // Si se acepta, la persona pasa a ser miembro del equipo en la misma transacción
             if (decision == "Aceptada")
             {
                 var i = await Iniciativas().SingleAsync(x => x.Id == s.IniciativaId);
@@ -200,6 +202,7 @@ sealed partial class Contrato
         else
         {
             var verbo = accion == "editar" ? "modificar" : "cancelar";
+            // Editar o cancelar solo lo puede hacer quien mandó la solicitud
             if (s.SolicitanteId != sesion.UsuarioId) throw Prohibido($"Solo el solicitante puede {verbo} esta solicitud.");
             if (s.Estado != "Pendiente") throw Conflicto($"Solo puede {verbo} solicitudes pendientes.");
             if (accion == "editar")

@@ -58,10 +58,12 @@ sealed partial class Contrato
             "fechaCreacion" => q.OrderBy(i => i.FechaCreacion),
             _ => q.OrderByDescending(i => i.FechaCreacion)
         };
+        // El Skip y el Take van antes del ToListAsync para que SQL Server devuelva solo la página
         var items = await orden.ThenBy(i => i.PublicId).Skip(p.Salto).Take(p.Size).ToListAsync();
         return Resultado.Ok(Pagina(items.Select(i => IniciativaJson(i, uid)).ToArray(), total, p));
     }
 
+    // Solo el dueño puede editar o borrar la iniciativa, si no es él respondemos 403
     private async Task<Iniciativa> DelPropietario(string key, int propietario, string mensaje)
     {
         var iniciativa = await Iniciativas().SingleOrDefaultAsync(i => i.PublicId == key) ?? throw Ausente("La iniciativa no existe.");

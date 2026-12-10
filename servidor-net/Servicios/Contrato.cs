@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace InnovationHub;
 
+// Cuando una regla no se cumple lanzamos este error y el middleware de Program.cs arma la respuesta
 sealed class ErrorApi(int estado, string codigo, string mensaje, object? detalles = null) : Exception(mensaje)
 {
     public int Estado => estado;
@@ -40,6 +41,7 @@ public sealed partial class Contrato
     private static string ValidarId(string id) => IdValido(id) ? id.ToLowerInvariant()
         : throw new ErrorApi(400, "ID_INVALIDO", "El identificador no es válido.");
     private void NoStore() => Http.Response.Headers.CacheControl = "no-store";
+    // Leemos el JSON nosotros para devolver los mismos mensajes de error que Express
     private async Task<JsonElement> Cuerpo()
     {
         if (Http.Request.ContentLength == 0 || !Http.Request.HasJsonContentType()) return default;
@@ -172,6 +174,7 @@ public sealed partial class Contrato
             new Dictionary<string, string> { [campo] = campo == "competenciaId" ? "Esta competencia no existe." : "Una o más competencias no existen." });
         return competencias;
     }
+    // Para cambios que tocan varias tablas usamos una transacción, así no queda nada a medias
     private Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> Escribir() =>
         db.Database.BeginTransactionAsync(IsolationLevel.Serializable, Http.RequestAborted);
 }

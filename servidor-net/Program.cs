@@ -13,18 +13,10 @@ builder.Services.AddScoped(sp => new Contrato(sp.GetRequiredService<HubDb>(),
     sp.GetRequiredService<IHttpContextAccessor>(), sp.GetRequiredService<ClaveSesion>()));
 builder.Services.AddControllers().AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new FechaJson()));
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddOpenApi();
-builder.Services.AddHttpClient("GitHub", client =>
-{
-    client.BaseAddress = new Uri("https://api.github.com/");
-    client.Timeout = TimeSpan.FromSeconds(8);
-    client.DefaultRequestHeaders.UserAgent.ParseAdd("InnovationHub/1.0");
-    client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
-}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new FechaJson()));
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
     .WithOrigins(builder.Configuration["ClientOrigin"] ?? "http://localhost:5173")
-    .AllowAnyHeader().AllowAnyMethod().WithExposedHeaders("x-ratelimit-remaining")));
+    .AllowAnyHeader().AllowAnyMethod()));
 var app = builder.Build();
 if (args.Contains("--seed-demo"))
 {
@@ -70,10 +62,7 @@ app.Use(async (context, next) =>
         await context.Response.WriteAsJsonAsync(new { error = new { codigo = "ERROR_INTERNO", mensaje = "Ocurrió un error inesperado." } });
     }
 });
-app.MapOpenApi();
 app.MapControllers();
-var api = app.MapGroup("/api");
-api.MapGet("/github/repos/{owner}/{repo}", GitHub.Consultar);
 app.Run();
 
 sealed class FechaJson : JsonConverter<DateTimeOffset>
